@@ -90,6 +90,8 @@ class MasterCiFailureReportTest(unittest.TestCase):
             {
                 "unit-tests": {"result": "failure"},
                 "native-tests": {"result": "cancelled"},
+                "web-tests": {"result": "abandoned"},
+                "desktop-package": {"result": "unexpected"},
                 "changes": {"result": "success"},
                 "ci-gate": {"result": "failure"},
             },
@@ -98,6 +100,8 @@ class MasterCiFailureReportTest(unittest.TestCase):
         self.assertIn("[12345](https://github.com/simtop/BillionBeers/actions/runs/12345)", body)
         self.assertIn("`unit-tests` — failure", body)
         self.assertIn("`native-tests` — cancelled", body)
+        self.assertIn("`web-tests` — abandoned", body)
+        self.assertIn("`desktop-package` — unexpected", body)
         self.assertNotIn("`changes`", body)
         self.assertNotIn("`ci-gate`", body)
 

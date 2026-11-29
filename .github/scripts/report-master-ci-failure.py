@@ -12,7 +12,7 @@ from typing import Callable
 
 ISSUE_TITLE = "CI: master branch validation failed"
 ISSUE_AUTHOR = "app/github-actions"
-FAILURE_RESULTS = {"failure", "cancelled"}
+NON_FAILURE_RESULTS = {"success", "skipped"}
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -26,7 +26,7 @@ def render_body(
     failed_jobs = [
         (name, result.get("result", "unknown"))
         for name, result in needs.items()
-        if result.get("result") in FAILURE_RESULTS and name != "ci-gate"
+        if result.get("result", "unknown") not in NON_FAILURE_RESULTS and name != "ci-gate"
     ]
     lines = [
         "## Latest failed master validation",
