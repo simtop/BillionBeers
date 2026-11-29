@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 
 REPORT_PATTERNS = {
     "unit": "**/build/test-results/**/*.xml",
+    "desktop": "desktop-app/build/test-results/test/*.xml",
+    "web": "web-app/build/test-results/wasmJsBrowserTest/*.xml",
     "managed-device": "**/build/outputs/androidTest-results/managedDevice/**/*.xml",
 }
 
@@ -19,7 +21,7 @@ def validate(root: Path, lane: str, require_test: str | None = None) -> list[str
     if not reports:
         return [f"{lane}: no JUnit reports were produced"]
 
-    tests = skipped = 0
+    tests = skipped = failures = errors_count = 0
     required_test_executed = False
     errors: list[str] = []
     for report in reports:
@@ -34,6 +36,8 @@ def validate(root: Path, lane: str, require_test: str | None = None) -> list[str
                 continue
             tests += int(suite.attrib.get("tests", "0"))
             skipped += int(suite.attrib.get("skipped", "0"))
+            failures += int(suite.attrib.get("failures", "0"))
+            errors_count += int(suite.attrib.get("errors", "0"))
             for case in suite.findall("testcase"):
                 test_id = f"{case.attrib.get('classname', '')}.{case.attrib.get('name', '')}"
                 if test_id == require_test and case.find("skipped") is None:
@@ -42,6 +46,8 @@ def validate(root: Path, lane: str, require_test: str | None = None) -> list[str
     executed = tests - skipped
     if executed <= 0:
         errors.append(f"{lane}: reports contain no executed tests (tests={tests}, skipped={skipped})")
+    if failures or errors_count:
+        errors.append(f"{lane}: reports contain failures={failures}, errors={errors_count}")
     if require_test and not required_test_executed:
         errors.append(f"{lane}: required test did not execute: {require_test}")
     return errors

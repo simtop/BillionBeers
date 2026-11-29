@@ -55,6 +55,19 @@ class ValidateNativeTestReportsTest(unittest.TestCase):
             self.write_reports(root, {"shared/sample": xml})
             self.assertEqual(MODULE.validate(root), [])
 
+    def test_requires_reports_for_ios_specific_test_sources(self) -> None:
+        xml = '<testsuite tests="1" failures="0" errors="0" skipped="0"/>'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_reports(root, {module: xml for module in MODULE.REQUIRED_MODULES})
+            for source_set in ("iosTest", "iosSimulatorArm64Test"):
+                source = root / source_set / "src" / source_set / "kotlin" / "SampleTest.kt"
+                source.parent.mkdir(parents=True)
+                source.write_text("class SampleTest")
+                self.assertTrue(any(source_set in error for error in MODULE.validate(root)))
+                self.write_reports(root, {source_set: xml})
+                self.assertEqual([], MODULE.validate(root))
+
 
 if __name__ == "__main__":
     unittest.main()

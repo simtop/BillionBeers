@@ -23,10 +23,10 @@ def validate(root: Path) -> list[str]:
             if not name.startswith(".") and name not in {"bin", "build", "node_modules", "rod"}
         ]
         source_root = Path(current)
-        if source_root.name != "src" or "commonTest" not in directories:
+        if source_root.name != "src":
             continue
-        source_set = source_root / "commonTest"
-        if any(source_set.rglob("*.kt")):
+        source_sets = ("commonTest", "iosTest", "iosSimulatorArm64Test")
+        if any(any((source_root / name).rglob("*.kt")) for name in source_sets if name in directories):
             modules.add(source_root.parent.relative_to(root).as_posix())
 
     for module in sorted(modules):

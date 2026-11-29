@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 from verify_web_static import VerificationError, verify_distribution
@@ -147,12 +148,26 @@ def _assert_separate(source: Path, output: Path) -> None:
         raise VerificationError("packet output must be separate from the distribution")
 
 
+def count_browser_tests(repository: Path) -> int:
+    reports = sorted((repository / "web-app/build/test-results/wasmJsBrowserTest").glob("*.xml"))
+    count = 0
+    for report in reports:
+        suite = ET.parse(report).getroot()
+        if int(suite.get("failures", "0")) or int(suite.get("errors", "0")):
+            raise VerificationError(f"browser test report contains failures: {report}")
+        count += int(suite.get("tests", "0")) - int(suite.get("skipped", "0"))
+    if count <= 0:
+        raise VerificationError("Web browser test reports contain no executed tests")
+    return count
+
+
 def create_packet(
     distribution: Path,
     output: Path,
     *,
     repository: Path,
     browser_smoke_passed: bool,
+    browser_test_count: int | None = None,
     source_revision: str | None = None,
     working_tree: str | None = None,
     provenance: dict[str, str] | None = None,
@@ -162,6 +177,8 @@ def create_packet(
     _assert_separate(distribution, output)
     if not browser_smoke_passed:
         raise VerificationError("release packet requires a successful browser smoke")
+    if browser_test_count is not None and browser_test_count <= 0:
+        raise VerificationError("browser test count must be positive")
     if output.exists() and any(output.iterdir()):
         raise VerificationError(f"packet output is not empty: {output}")
 
@@ -196,7 +213,7 @@ def create_packet(
             "static_distribution": "passed",
             "browser_smoke": "passed",
         },
-        "claims": CLAIMS,
+        "claims": [claim for claim in CLAIMS if claim != "wasm_browser_tests" or browser_test_count],
         "blockers": BLOCKERS,
         "verified_assets": checked_assets,
         "file_count": len(records),
@@ -204,6 +221,8 @@ def create_packet(
         "tree_sha256": tree_digest(records),
         "files": records,
     }
+    if browser_test_count:
+        manifest["checks"]["wasm_browser_tests_executed"] = browser_test_count
     (output / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -297,8 +316,9 @@ def main() -> int:
             args.output,
             repository=args.repo_root.resolve(),
             browser_smoke_passed=args.browser_smoke_passed,
+            browser_test_count=count_browser_tests(args.repo_root),
         )
-    except (OSError, VerificationError) as error:
+    except (OSError, ValueError, ET.ParseError, VerificationError) as error:
         print(f"Web release packet failed: {error}", file=sys.stderr)
         return 1
     print(f"Web release packet created: {args.output}")
