@@ -35,11 +35,11 @@ permissions:
 
 # Cancel superseded runs on the same ref. Scoped to PRs only: a new push to a PR makes the
 # in-flight run obsolete, so killing it saves a full emulator boot + 29-module test pass. Master
-# runs are left alone (cancel-in-progress false) so every merged commit retains an independent
-# validation run; exact verified PR results may reduce that run's five heavy lanes.
+# pushes use a commit-specific group so pending validations for different commits are retained;
+# exact verified PR results may reduce that run's five heavy lanes.
 # The weekly run has its own group so push runs cannot replace it while it waits for a runner.
 concurrency:
-  group: ${{ github.event_name == 'schedule' && format('weekly-master-ci-{0}', github.ref) || inputs.pull_request_number && format('full-pr-ci-{0}', inputs.pull_request_number) || format('{0}-{1}', github.workflow, github.ref) }}
+  group: ${{ github.event_name == 'schedule' && format('weekly-master-ci-{0}', github.ref) || inputs.pull_request_number && format('full-pr-ci-{0}', inputs.pull_request_number) || github.event_name == 'push' && format('{0}-{1}-{2}', github.workflow, github.ref, github.sha) || format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
