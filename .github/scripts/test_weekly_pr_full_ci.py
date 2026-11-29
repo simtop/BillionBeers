@@ -127,6 +127,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("FORCE_FULL: ${{ inputs.force_full }}", workflow)
         self.assertNotIn("refs/pull/", workflow)
         self.assertIn("format('full-pr-ci-{0}', inputs.pull_request_number)", workflow)
+        self.assertIn("github.event_name == 'push' && format('{0}-{1}-{2}', github.workflow, github.ref, github.sha)", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertIn("format('{0}-{1}', github.workflow, github.ref)", workflow)
         self.assertEqual(13, workflow.count("ref: ${{ inputs.tested_sha }}"))
         self.assertEqual(2, workflow.count("CI_TESTED_SHA: ${{ inputs.tested_sha }}"))
