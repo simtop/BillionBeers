@@ -58,6 +58,7 @@ self-contained `distribution/` copy of the exact output that passed static verif
 packaged Chromium smoke. The manifest records stable relative paths, byte sizes, per-file
 SHA-256 hashes, a deterministic tree SHA-256, the source revision, clean/dirty working-tree state,
 and GitHub Actions repository/run/attempt/job/SHA provenance when running in CI.
+The manifest also records the number of executed Web browser tests from their JUnit reports.
 
 Verify a downloaded packet independently with:
 

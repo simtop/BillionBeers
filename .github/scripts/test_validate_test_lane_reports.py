@@ -16,6 +16,26 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ValidateTestLaneReportsTest(unittest.TestCase):
+    def test_desktop_and_web_require_their_own_executed_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app/build/test-results/testDebugUnitTest/TEST-app.xml"
+            app.parent.mkdir(parents=True)
+            app.write_text('<testsuite tests="1" skipped="0"/>')
+            for lane, path in (
+                ("desktop", "desktop-app/build/test-results/test/TEST-desktop.xml"),
+                ("web", "web-app/build/test-results/wasmJsBrowserTest/TEST-web.xml"),
+            ):
+                self.assertTrue(MODULE.validate(root, lane))
+                report = root / path
+                report.parent.mkdir(parents=True)
+                report.write_text('<testsuite tests="1" skipped="1"/>')
+                self.assertTrue(MODULE.validate(root, lane))
+                report.write_text('<testsuite tests="1" skipped="0"/>')
+                self.assertEqual([], MODULE.validate(root, lane))
+                report.write_text('<testsuite tests="1" failures="1"/>')
+                self.assertTrue(any("failures=1" in error for error in MODULE.validate(root, lane)))
+
     def test_requires_executed_unit_tests(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

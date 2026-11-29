@@ -608,7 +608,9 @@ jobs:
         run: python3 .github/scripts/check-room-schemas.py
 
       - name: Verify unit-test reports executed tests
-        run: python3 .github/scripts/validate-test-lane-reports.py unit
+        run: |
+          python3 .github/scripts/validate-test-lane-reports.py unit
+          python3 .github/scripts/validate-test-lane-reports.py desktop
 
       - name: Generate test-tier ownership inventory
         id: inventory_phase

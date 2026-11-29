@@ -30,6 +30,22 @@ RELEASE_SPEC.loader.exec_module(release)
 
 
 class VerifyWebReleaseArtifactsTest(unittest.TestCase):
+    def test_browser_test_count_requires_executed_successful_tests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(release.VerificationError, "no executed tests"):
+                release.count_browser_tests(root)
+            report = root / "web-app/build/test-results/wasmJsBrowserTest/TEST-web.xml"
+            report.parent.mkdir(parents=True)
+            report.write_text('<testsuite tests="2" skipped="2"/>')
+            with self.assertRaisesRegex(release.VerificationError, "no executed tests"):
+                release.count_browser_tests(root)
+            report.write_text('<testsuite tests="3" skipped="1" failures="0"/>')
+            self.assertEqual(2, release.count_browser_tests(root))
+            report.write_text('<testsuite tests="3" failures="1"/>')
+            with self.assertRaisesRegex(release.VerificationError, "contains failures"):
+                release.count_browser_tests(root)
+
     def make_distribution(self, root: Path, *, extra: bool = False) -> Path:
         distribution = root / "distribution"
         distribution.mkdir()
@@ -52,6 +68,7 @@ class VerifyWebReleaseArtifactsTest(unittest.TestCase):
             packet,
             repository=root,
             browser_smoke_passed=True,
+            browser_test_count=7,
             source_revision="revision",
             working_tree="clean",
             provenance={"GITHUB_REPOSITORY": "owner/repo"},
@@ -66,6 +83,7 @@ class VerifyWebReleaseArtifactsTest(unittest.TestCase):
             manifest = release.verify_packet(packet)
 
             self.assertEqual("web-wasm", manifest["target"])
+            self.assertEqual(7, manifest["checks"]["wasm_browser_tests_executed"])
             self.assertEqual("revision", manifest["source_revision"])
             self.assertEqual("clean", manifest["working_tree"])
             self.assertEqual(3, manifest["file_count"])

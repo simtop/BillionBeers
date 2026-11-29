@@ -223,6 +223,7 @@ web-verify: web-smoke-test ## Run Web browser tests and verify the production st
 	python3 scripts/test_verify_web_static.py
 	python3 scripts/test_verify_web_release_artifacts.py
 	$(BROWSER_TEST_ENV) $(GRADLE_RUNNER) :web-app:wasmJsBrowserTest --continue
+	python3 .github/scripts/validate-test-lane-reports.py web
 	# Remove the legacy bootstrap from Webpack output; Gradle also copies the resource entrypoint.
 	rm -f web-app/build/kotlin-webpack/wasmJs/productionExecutable/index.html
 	PATH="$(NODE_BIN_DIR):$$PATH" $(GRADLE_RUNNER) :web-app:wasmJsBrowserDistribution
