@@ -22,7 +22,10 @@ SPEC.loader.exec_module(MODULE)
 REPOSITORY = "simtop/BillionBeers"
 COMMIT = "a" * 40
 RUN_URL = "https://github.com/simtop/BillionBeers/actions/runs/12345"
-TRACKER = {"number": 17, "title": MODULE.ISSUE_TITLE, "author": {"login": "app/github-actions"}}
+TRACKER = {
+    "number": 17, "title": MODULE.ISSUE_TITLE, "author": {"login": "app/github-actions"},
+    "body": "- `native-tests` — abandoned\n",
+}
 
 
 class FakeGh:
@@ -43,8 +46,10 @@ class FakeGh:
             self.issue_body = body_file.read_text(encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, "", "")
 
-    def reconcile(self, gate: str) -> None:
-        MODULE.reconcile_issue(REPOSITORY, "12345", RUN_URL, COMMIT, {"ci-gate": {"result": gate}}, self)
+    def reconcile(self, gate: str, **jobs: str) -> None:
+        needs = {"ci-gate": {"result": gate}}
+        needs.update({name: {"result": result} for name, result in jobs.items()})
+        MODULE.reconcile_issue(REPOSITORY, "12345", RUN_URL, COMMIT, needs, self)
 
 
 class MasterCiFailureReportTest(unittest.TestCase):
@@ -130,10 +135,41 @@ class MasterCiFailureReportTest(unittest.TestCase):
     def test_current_master_success_closes_the_tracker_with_the_recovery_run(self) -> None:
         gh = FakeGh([TRACKER])
 
-        gh.reconcile("success")
+        gh.reconcile("success", **{"native-tests": "success"})
 
         self.assertEqual(["gh", "issue", "close", "17"], gh.commands[-1][:4])
         self.assertIn(RUN_URL, gh.commands[-1][-1])
+
+    def test_success_with_skipped_failed_lane_keeps_issue_open(self) -> None:
+        gh = FakeGh([TRACKER])
+
+        gh.reconcile("success", **{"native-tests": "skipped"})
+
+        self.assertEqual(["issue", "api"], [command[1] for command in gh.commands])
+
+    def test_later_failure_preserves_an_unverified_lane(self) -> None:
+        gh = FakeGh([TRACKER])
+
+        gh.reconcile("failure", **{"native-tests": "skipped", "unit-tests": "failure"})
+
+        self.assertIn("`native-tests` — unverified", gh.issue_body)
+        self.assertIn("`unit-tests` — failure", gh.issue_body)
+
+    def test_later_failed_run_retains_previously_failed_lane_even_if_it_passed(self) -> None:
+        gh = FakeGh([TRACKER])
+
+        gh.reconcile("failure", **{"native-tests": "success", "unit-tests": "failure"})
+
+        self.assertIn("`native-tests` — unverified", gh.issue_body)
+
+    def test_legacy_issue_requires_all_test_lanes(self) -> None:
+        gh = FakeGh([TRACKER | {"body": "The aggregate CI gate failed."}])
+
+        gh.reconcile("success", **{"native-tests": "success"})
+        self.assertEqual(["issue", "api"], [command[1] for command in gh.commands])
+
+        gh.reconcile("success", **{job: "success" for job in MODULE.FULL_TEST_JOBS})
+        self.assertEqual(["gh", "issue", "close", "17"], gh.commands[-1][:4])
 
     def test_success_leaves_other_issues_alone(self) -> None:
         gh = FakeGh([
