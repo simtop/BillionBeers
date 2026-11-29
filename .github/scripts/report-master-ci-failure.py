@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,6 +14,10 @@ from typing import Callable
 ISSUE_TITLE = "CI: master branch validation failed"
 ISSUE_AUTHOR = "app/github-actions"
 NON_FAILURE_RESULTS = {"success", "skipped"}
+FULL_TEST_JOBS = {
+    "unit-tests", "screenshot-tests", "instrumented-tests",
+    "native-tests", "web-tests", "desktop-package",
+}
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -34,7 +39,7 @@ def render_body(
         f"Run: [{run_id}]({run_url})",
         f"Commit: [`{commit[:12]}`](https://github.com/{repository}/commit/{commit})",
         "",
-        "Failed or cancelled CI jobs:",
+        "Failed or unresolved CI jobs:",
         *(f"- `{name}` — {result}" for name, result in failed_jobs),
     ]
     if not failed_jobs:
@@ -42,7 +47,7 @@ def render_body(
     lines.extend(
         [
             "",
-            "This issue closes when CI Gate passes on the current master commit.",
+            "This issue closes when CI Gate passes and the failed jobs succeed on current master.",
             "",
             "Filed automatically by the BillionBeers CI workflow.",
         ]
@@ -50,7 +55,7 @@ def render_body(
     return "\n".join(lines) + "\n"
 
 
-def find_open_issue(repository: str, run: Run = subprocess.run) -> int | None:
+def find_open_issue(repository: str, run: Run = subprocess.run) -> dict | None:
     result = run(
         [
             "gh",
@@ -61,7 +66,7 @@ def find_open_issue(repository: str, run: Run = subprocess.run) -> int | None:
             "--state",
             "open",
             "--json",
-            "number,title,author",
+            "number,title,author,body",
             "--limit",
             "100",
         ],
@@ -70,12 +75,17 @@ def find_open_issue(repository: str, run: Run = subprocess.run) -> int | None:
         text=True,
     )
     matches = [
-        issue["number"]
+        issue
         for issue in json.loads(result.stdout)
         if issue.get("title") == ISSUE_TITLE
         and (issue.get("author") or {}).get("login") == ISSUE_AUTHOR
     ]
-    return min(matches) if matches else None
+    return min(matches, key=lambda issue: issue["number"]) if matches else None
+
+
+def unresolved_jobs(body: str) -> set[str]:
+    jobs = set(re.findall(r"(?m)^- `([a-z0-9-]+)` — ", body))
+    return jobs or FULL_TEST_JOBS.copy()
 
 
 def upsert_issue(
@@ -125,8 +135,8 @@ def reconcile_issue(
     if gate not in {"success", "failure"}:
         return
 
-    issue_number = find_open_issue(repository, run)
-    if gate == "success" and issue_number is None:
+    issue = find_open_issue(repository, run)
+    if gate == "success" and issue is None:
         return
 
     # An older run or rerun can finish after master has advanced.
@@ -141,12 +151,23 @@ def reconcile_issue(
         return
 
     if gate == "failure":
-        body = render_body(repository, run_id, run_url, commit, needs)
-        upsert_issue(repository, issue_number, body, run)
+        current = dict(needs)
+        if issue:
+            for job in unresolved_jobs(issue.get("body") or ""):
+                result = current.get(job, {}).get("result", "unknown")
+                if result in NON_FAILURE_RESULTS:
+                    result = "unverified"
+                current[job] = {"result": result}
+        body = render_body(repository, run_id, run_url, commit, current)
+        upsert_issue(repository, issue["number"] if issue else None, body, run)
     else:
+        pending = unresolved_jobs(issue.get("body") or "")
+        if any(needs.get(job, {}).get("result") != "success" for job in pending):
+            print("Failed jobs have not all succeeded. Leaving the CI failure issue open.")
+            return
         run(
             [
-                "gh", "issue", "close", str(issue_number), "--repo", repository,
+                "gh", "issue", "close", str(issue["number"]), "--repo", repository,
                 "--comment", f"CI Gate passed on master in [run {run_id}]({run_url}).",
             ],
             check=True,
