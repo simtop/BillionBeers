@@ -35,13 +35,12 @@ class FakeSavedFilterPresetsRepository : SavedFilterPresetsRepository {
       return Either.Left(it)
     }
     val current = presetsFlow.value.toMutableList()
-    val index = current.indexOfFirst {
-      it.id == preset.id || (it.name == preset.name && it.query == preset.query)
-    }
+    val contentIndex = current.indexOfFirst { it.name == preset.name && it.query == preset.query }
+    val index = if (contentIndex >= 0) contentIndex else current.indexOfFirst { it.id == preset.id }
     if (index < 0 && current.size >= SavedFilterPreset.MAX_COUNT) {
       return Either.Left(SaveFilterPresetError.CapacityReached)
     }
-    if (index < 0) current += preset else current[index] = preset
+    if (index < 0) current += preset else current[index] = preset.copy(id = current[index].id)
     presetsFlow.value =
       current.sortedWith(
         compareByDescending<SavedFilterPreset> { it.updatedAt }.thenBy { it.name }.thenBy { it.id }

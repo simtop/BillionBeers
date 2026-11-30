@@ -26,6 +26,22 @@ class SavedFilterPersistenceJvmTest {
   private val initial = StoredFilterPreset("initial", "IPAs", "ipa", "style-1", null, 1L)
   private val added = StoredFilterPreset("added", "Lagers", "lager", null, "brewery-1", 11L)
 
+  @Test
+  fun saveAfterConcurrentRenameKeepsBothPresets() = runBlocking {
+    val storage = BeersLocalSourceImpl(db, SystemEpochTimeProvider())
+    storage.saveFilterPreset(initial)
+    storage.renameFilterPreset(initial.id, "Renamed", 2L)
+
+    storage.saveFilterPreset(initial.copy(id = "new-candidate", updatedAt = 3L))
+
+    val presets = storage.observeSavedFilterPresets().first()
+    assertEquals(
+      setOf(initial.id to "Renamed", "new-candidate" to initial.name),
+      presets.map { it.id to it.name }.toSet(),
+    )
+    assertReopenedPresets(presets)
+  }
+
   @After
   fun tearDown() {
     db.close()

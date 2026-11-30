@@ -3,6 +3,7 @@ package com.simtop.billionbeers.domain.usecases
 import com.simtop.billionbeers.domain.errors.SaveFilterPresetError
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.SavedFilterPreset
+import com.simtop.billionbeers.domain.repositories.SavedFilterPresetsRepository
 import com.simtop.billionbeers.testing.domain.FakeSavedFilterPresetsRepository
 import com.simtop.core.core.Either
 import com.simtop.core.core.EpochTimeProvider
@@ -15,7 +16,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 
 class SaveFilterPresetUseCaseTest {
@@ -89,7 +89,8 @@ class SaveFilterPresetUseCaseTest {
     val presets = repository.observeSavedFilterPresets().first()
     assertEquals(2, presets.size)
     assertEquals(setOf(firstQuery, secondQuery), presets.map { it.query }.toSet())
-    assertEquals(2, idProvider.calls.size)
+    assertEquals(3, idProvider.calls.size)
+    assertEquals("id-1", presets.single { it.query == firstQuery }.id)
   }
 
   @Test
@@ -110,16 +111,6 @@ class SaveFilterPresetUseCaseTest {
   @Test
   fun `concurrent saves of the same tuple converge on one preset`() = runTest {
     val repository = FakeSavedFilterPresetsRepository()
-    val bothReadsStarted = CompletableDeferred<Unit>()
-    var observations = 0
-    repository.setObservationFlow(
-      flow {
-        observations++
-        if (observations == 2) bothReadsStarted.complete(Unit)
-        bothReadsStarted.await()
-        emit(emptyList())
-      }
-    )
     val useCase = SaveFilterPresetUseCase(repository, RecordingClock(1L), RecordingIdProvider())
 
     listOf(" IPA ", "IPA")
@@ -131,6 +122,39 @@ class SaveFilterPresetUseCaseTest {
     assertEquals("IPA", presets.single().name)
     assertEquals(BeersQuery(search = "ipa"), presets.single().query)
     assertEquals(2, repository.saveRequests.size)
+  }
+
+  @Test
+  fun `rename during save keeps both the renamed preset and the saved query`() = runTest {
+    val storage = FakeSavedFilterPresetsRepository()
+    val query = BeersQuery(search = "ipa")
+    val ids = RecordingIdProvider()
+    SaveFilterPresetUseCase(storage, RecordingClock(1L), ids)("A", query)
+    val saveStarted = CompletableDeferred<Unit>()
+    val allowSave = CompletableDeferred<Unit>()
+    val delayedRepository =
+      object : SavedFilterPresetsRepository by storage {
+        override suspend fun saveFilterPreset(
+          preset: SavedFilterPreset
+        ): Either<SaveFilterPresetError, Unit> {
+          saveStarted.complete(Unit)
+          allowSave.await()
+          return storage.saveFilterPreset(preset)
+        }
+      }
+
+    val save = async {
+      SaveFilterPresetUseCase(delayedRepository, RecordingClock(3L), ids)("A", query)
+    }
+    saveStarted.await()
+    RenameFilterPresetUseCase(storage, RecordingClock(2L))("id-1", "B")
+    allowSave.complete(Unit)
+
+    assertEquals(Either.Right(Unit), save.await())
+    assertEquals(
+      setOf("id-1" to "B", "id-2" to "A"),
+      storage.getPresets().map { it.id to it.name }.toSet(),
+    )
   }
 
   @Test
