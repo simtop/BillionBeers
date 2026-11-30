@@ -37,10 +37,24 @@ fi
 
 FEATURE_DEST="$ROOT/feature/$NAME"
 SHARED_DEST="$ROOT/shared/$NAME"
-LOCK_DIR="$ROOT/.new-feature-module.lock"
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-  echo "error: another feature scaffold is already running for $ROOT" >&2
-  exit 1
+if [[ "${BILLIONBEERS_SCAFFOLD_LOCK_HELD:-}" != "1" ]]; then
+  # Lock an existing file without changing it. Keep the descriptor open across exec so the
+  # kernel releases the lock even if the scaffold is interrupted.
+  exec python3 - "$ROOT/Makefile" "$SCRIPT_DIR/new-feature-module.sh" "$@" <<'PY'
+import fcntl
+import os
+import sys
+
+lock = open(sys.argv[1], "r")
+try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print(f"error: another feature scaffold is already running for {os.path.dirname(sys.argv[1])}", file=sys.stderr)
+    sys.exit(1)
+os.set_inheritable(lock.fileno(), True)
+os.environ["BILLIONBEERS_SCAFFOLD_LOCK_HELD"] = "1"
+os.execvp("bash", ["bash", sys.argv[2], *sys.argv[3:]])
+PY
 fi
 
 TRANSACTION_ID="$$-${RANDOM:-0}-$(date +%s)"
@@ -63,7 +77,6 @@ cleanup() {
   if [[ -n "$STAGING" ]]; then
     rm -rf -- "$STAGING"
   fi
-  rm -rf -- "$LOCK_DIR"
   exit "$status"
 }
 trap cleanup EXIT
