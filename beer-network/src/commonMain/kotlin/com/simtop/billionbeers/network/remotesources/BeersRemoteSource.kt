@@ -52,7 +52,7 @@ class BeersRemoteSourceImpl(
       )
     checkSuccessful(response.statusCode)
     // Malformed or absent header → null; the pager falls back to the empty-page probe.
-    val totalCount = response.header(HEADER_TOTAL_COUNT)?.toIntOrNull()
+    val totalCount = response.header(HEADER_TOTAL_COUNT)?.toIntOrNull()?.takeIf { it >= 0 }
     return BeersPage(items = response.body.orEmpty(), totalCount = totalCount)
   }
 
