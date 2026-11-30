@@ -116,6 +116,12 @@ class RouteContractTest {
     assertNull(DeepLinkParser.parse("https", DeepLinkParser.HOST_BEERS, listOf("42")))
     assertNull(DeepLinkParser.parse(DeepLinkParser.SCHEME, "unknown", emptyList()))
     assertNull(
+      DeepLinkParser.parse(DeepLinkParser.SCHEME, DeepLinkParser.HOST_BEERS, listOf("42", "extra"))
+    )
+    assertNull(
+      DeepLinkParser.parse(DeepLinkParser.SCHEME, DeepLinkParser.HOST_BEERS, listOf("", "42"))
+    )
+    assertNull(
       DeepLinkParser.parse(DeepLinkParser.SCHEME, DeepLinkParser.HOST_FAVORITES, listOf("extra"))
     )
     assertEquals(
