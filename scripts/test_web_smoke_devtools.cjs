@@ -99,6 +99,24 @@ test('other protocol failures are not hidden by request cancellation', async () 
   assert.match(fixture.errors[0], /Other failure/);
 });
 
+test('requests outside the fixture origin continue without a fixture response', async () => {
+  const fixture = interception();
+  fixture.socket.reply({
+    method: 'Fetch.requestPaused',
+    params: {
+      requestId: 'external-1',
+      networkId: 'network-external',
+      request: { url: 'https://other.example/test' },
+    },
+  });
+  assert.equal(fixture.socket.sent[0].method, 'Fetch.continueRequest');
+  assert.deepEqual(fixture.socket.sent[0].params, { requestId: 'external-1' });
+  fixture.socket.reply({ id: fixture.socket.sent[0].id, result: {} });
+  await fixture.interceptor.drain();
+  assert.deepEqual(fixture.requests, ['https://other.example/test']);
+  assert.deepEqual(fixture.errors, []);
+});
+
 test('socket closure before Browser.close acknowledgement settles every request', async () => {
   const { socket, client } = connection();
   const closing = failureWithinDeadline(client.send('Browser.close'), /connection closed/);
