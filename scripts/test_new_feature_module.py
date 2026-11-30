@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -230,27 +231,45 @@ class NewFeatureModuleTest(unittest.TestCase):
             self.assert_clean_transaction_artifacts(root)
 
     def test_concurrent_invocations_leave_one_complete_pair(self) -> None:
-        with self.fixture() as (root, cwd, _):
-            environment = os.environ | {"BILLIONBEERS_REPO_ROOT": str(root)}
-            command = ["bash", str(SCRIPT), "sample", "Sample"]
-            processes = [
-                subprocess.Popen(
-                    command,
-                    cwd=cwd,
-                    env=environment,
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                )
-                for _ in range(2)
-            ]
-            results = [process.communicate() + (process.returncode,) for process in processes]
+        for attempt in range(20):
+            with self.subTest(attempt=attempt), self.fixture() as (root, cwd, _):
+                self.assert_concurrent_scaffolds(root, cwd)
 
-            self.assertEqual([0, 1], sorted(result[2] for result in results), results)
-            self.assertTrue((root / "feature/sample/build.gradle.kts").is_file(), results)
-            self.assertTrue((root / "shared/sample/build.gradle.kts").is_file(), results)
-            self.assertFalse((root / "feature/sample/sample").exists())
-            self.assertFalse((root / "shared/sample/sample").exists())
+    def assert_concurrent_scaffolds(self, root: Path, cwd: Path) -> None:
+        environment = os.environ | {"BILLIONBEERS_REPO_ROOT": str(root)}
+        command = ["bash", str(SCRIPT), "sample", "Sample"]
+        processes = [
+            subprocess.Popen(
+                command,
+                cwd=cwd,
+                env=environment,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            for _ in range(2)
+        ]
+        results = [process.communicate() + (process.returncode,) for process in processes]
+
+        self.assertEqual([0, 1], sorted(result[2] for result in results), results)
+        self.assertTrue((root / "feature/sample/build.gradle.kts").is_file(), results)
+        self.assertTrue((root / "shared/sample/build.gradle.kts").is_file(), results)
+        self.assertFalse((root / "feature/sample/sample").exists())
+        self.assertFalse((root / "shared/sample/sample").exists())
+        self.assert_clean_transaction_artifacts(root)
+
+    def test_existing_lock_rejects_scaffold_until_released(self) -> None:
+        with self.fixture() as (root, cwd, sentinels):
+            with (root / "Makefile").open() as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                blocked = self.run_scaffold(root, cwd)
+                self.assertNotEqual(0, blocked.returncode)
+                self.assertIn("another feature scaffold is already running", blocked.stderr)
+                self.assertFalse((root / "feature/sample").exists())
+                self.assertFalse((root / "shared/sample").exists())
+            result = self.run_scaffold(root, cwd)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assert_sentinels_unchanged(sentinels)
             self.assert_clean_transaction_artifacts(root)
 
 
