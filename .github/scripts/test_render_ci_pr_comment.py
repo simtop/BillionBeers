@@ -108,14 +108,14 @@ class RenderCiPrCommentTest(unittest.TestCase):
             name="Web Tests (Wasm/static)",
             step="Run Web browser and static distribution verification",
             artifacts=[
-                {"name": "web-static-distribution", "id": 7},
+                {"name": "web-webpack-output", "id": 7},
                 {"name": "web-smoke-evidence", "id": 8},
                 {"name": "web-release-confidence", "id": 9},
             ],
         )
         body = render([failed, job("CI Gate")])
         self.assertIn("make web-verify", body)
-        self.assertIn("web-static-distribution", body)
+        self.assertIn("web-webpack-output", body)
         self.assertIn("web-smoke-evidence", body)
         self.assertIn("web-release-confidence", body)
         self.assertNotIn("No failed testcase", body)

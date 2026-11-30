@@ -70,8 +70,9 @@ python3 scripts/verify_web_release_artifacts.py \
 Verification rejects missing, extra, changed, unsafe, or symlinked files, invalid static asset
 references, and tree-digest mismatches. Compare `source_revision` and `GITHUB_SHA` with the
 intended commit before using the packet; discard a mismatched packet and rerun `make web-verify`
-from a clean checkout of that revision. The packet is success evidence only: the raw distribution
-and `web-smoke-evidence` remain the appropriate failure diagnostics when the verification fails.
+from a clean checkout of that revision. The packet is success evidence only. The CI artifacts
+`web-webpack-output` and `web-smoke-evidence` contain failure diagnostics. Webpack output is
+intermediate and does not include the distribution entry point.
 
 This packet proves only the bounded Web claims listed above. It does not prove deployed-host
 MIME/cache/CSP headers, GitHub Pages behavior, upstream CDN image CORS or proxy behavior,

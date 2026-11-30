@@ -44,7 +44,7 @@ STEP_RULES = {
     "Run minified release confidence smoke tests": ("make release-smoke", ("instrumented-test-reports", "release-confidence-artifacts", "managed-device-gradle-profiles"), "managed-device"),
     "Run Web browser and static distribution verification": (
         "make web-verify",
-        ("web-static-distribution", "web-smoke-evidence", "web-release-confidence"),
+        ("web-webpack-output", "web-static-distribution", "web-smoke-evidence", "web-release-confidence"),
         None,
     ),
     "Compile Apple targets": ("make ios-compile", ("native-test-reports",), None),
