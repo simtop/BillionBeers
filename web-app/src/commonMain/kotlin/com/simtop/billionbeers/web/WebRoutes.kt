@@ -1,6 +1,7 @@
 package com.simtop.billionbeers.web
 
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
 import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.contract.BrowseCategory
 import com.simtop.navigation.contract.PortableRoute
@@ -14,6 +15,9 @@ internal sealed interface WebRouteResolution {
 /** External detail links only resolve locally; an absent record is a visible host outcome. */
 internal suspend fun resolveWebHash(
   hash: String,
+  findBrowseName: suspend (WebRouteDestination.BrowseSelection.Kind, String) -> String? = { _, _ ->
+    null
+  },
   findLocalBeer: suspend (String) -> Beer?,
 ): WebRouteResolution =
   when (val destination = parseWebHash(hash)) {
@@ -23,18 +27,23 @@ internal suspend fun resolveWebHash(
     WebRouteDestination.Search -> WebRouteResolution.Ready(PortableRoute.BeersSearch)
     WebRouteDestination.SavedFilters -> WebRouteResolution.Ready(PortableRoute.SavedFilterPresets)
     WebRouteDestination.Browse -> WebRouteResolution.Ready(PortableRoute.BeerBrowse)
-    is WebRouteDestination.BrowseSelection ->
+    is WebRouteDestination.BrowseSelection -> {
+      val name =
+        runSuspendCatching { findBrowseName(destination.kind, destination.id) }
+          .getOrNull()
+          ?.takeIf { it.isNotBlank() } ?: destination.id
       WebRouteResolution.Ready(
         PortableRoute.BeerBrowseSelection(
           category =
             when (destination.kind) {
               WebRouteDestination.BrowseSelection.Kind.Style ->
-                BrowseCategory.Style(destination.id, destination.id)
+                BrowseCategory.Style(destination.id, name)
               WebRouteDestination.BrowseSelection.Kind.Brewery ->
-                BrowseCategory.Brewery(destination.id, destination.id)
+                BrowseCategory.Brewery(destination.id, name)
             }
         )
       )
+    }
     is WebRouteDestination.BeerDetail ->
       runSuspendCatching { findLocalBeer(destination.id) }
         .fold(
@@ -44,6 +53,22 @@ internal suspend fun resolveWebHash(
           },
           onFailure = { WebRouteResolution.Ready(PortableRoute.BeerDetail(destination.id)) },
         )
+  }
+
+internal suspend fun findWebBrowseName(
+  repository: BeerCatalogMetadataRepository,
+  kind: WebRouteDestination.BrowseSelection.Kind,
+  id: String,
+): String? =
+  when (kind) {
+    WebRouteDestination.BrowseSelection.Kind.Style ->
+      repository
+        .getBeerStyles()
+        .either({ null }, { styles -> styles.firstOrNull { it.id == id }?.name })
+    WebRouteDestination.BrowseSelection.Kind.Brewery ->
+      repository
+        .getBreweries()
+        .either({ null }, { breweries -> breweries.firstOrNull { it.id == id }?.name })
   }
 
 internal sealed interface WebRouteDestination {

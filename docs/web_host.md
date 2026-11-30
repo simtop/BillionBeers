@@ -101,7 +101,8 @@ the existing English Web shell. Opening Catalog replaces the unavailable history
 does not create a Back loop. No API request occurs for a cold missing-beer entry until recovery.
 Malformed or unsupported routes still canonicalize to `#catalog` on startup, without a remote
 detail request. Browse category hashes retain the category kind
-and ID, using the ID as a deterministic cold-link title until browse metadata is available.
+and ID. Opening a category hash requests its browse metadata to recover the display title; if the
+catalog request fails or contains no matching name, the ID remains the title.
 
 The shared shell emits explicit `Push`, `Pop`, and `Replace` events. User pushes use
 `history.pushState`, app Back requests browser traversal with `history.back()`, and browser
