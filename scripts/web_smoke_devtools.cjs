@@ -12,8 +12,11 @@ class DevTools {
         const pending = this.pending.get(message.id);
         if (!pending) return;
         this.pending.delete(message.id);
-        if (message.error) pending.reject(new Error(message.error.message));
-        else pending.resolve(message.result);
+        if (message.error) {
+          const error = new Error(message.error.message);
+          error.code = message.error.code;
+          pending.reject(error);
+        } else pending.resolve(message.result);
         return;
       }
       const listeners = this.events.get(message.method) || [];
@@ -60,4 +63,71 @@ class DevTools {
   }
 }
 
-module.exports = { DevTools };
+// A page navigation may cancel a paused fetch before Chrome handles fulfillRequest. Only treat
+// the resulting stale interception as expected when Network confirms cancellation of that request.
+class FetchInterceptor {
+  constructor(devtools, { fixtureResponse, onRequest, onError, cancellationWaitMs = 1000 }) {
+    this.devtools = devtools;
+    this.fixtureResponse = fixtureResponse;
+    this.onRequest = onRequest;
+    this.onError = onError;
+    this.cancellationWaitMs = cancellationWaitMs;
+    this.requests = new Map();
+    this.pending = new Set();
+    devtools.on('Network.loadingFailed', event => {
+      const state = this.requests.get(event.requestId);
+      if (state && event.canceled === true) {
+        state.canceled = true;
+        state.notify?.();
+      }
+    });
+    devtools.on('Fetch.requestPaused', event => this.start(event));
+  }
+
+  start(event) {
+    const state = { canceled: false, notify: null };
+    if (event.networkId) this.requests.set(event.networkId, state);
+    const work = this.handle(event, state).catch(error => {
+      this.onError(`intercept ${event.request.url}: ${error.message}`);
+    });
+    this.pending.add(work);
+    work.finally(() => {
+      this.pending.delete(work);
+      if (event.networkId && this.requests.get(event.networkId) === state) {
+        this.requests.delete(event.networkId);
+      }
+    });
+  }
+
+  async handle(event, state) {
+    this.onRequest(event.request.url);
+    try {
+      if (event.request.url.startsWith('https://brewbuddy.dev/')) {
+        const fixture = await this.fixtureResponse(event.request.url);
+        await this.devtools.send('Fetch.fulfillRequest', {
+          requestId: event.requestId,
+          responseCode: fixture.status,
+          responseHeaders: Object.entries(fixture.headers).map(([name, value]) => ({ name, value })),
+          body: Buffer.from(fixture.body).toString('base64'),
+        });
+      } else {
+        await this.devtools.send('Fetch.continueRequest', { requestId: event.requestId });
+      }
+    } catch (error) {
+      if (error.code !== -32602 || error.message !== 'Invalid InterceptionId.' || !event.networkId) throw error;
+      if (!state.canceled) {
+        await new Promise(resolve => {
+          const timeout = setTimeout(resolve, this.cancellationWaitMs);
+          state.notify = () => { clearTimeout(timeout); resolve(); };
+        });
+      }
+      if (!state.canceled) throw error;
+    }
+  }
+
+  async drain() {
+    while (this.pending.size) await Promise.all([...this.pending]);
+  }
+}
+
+module.exports = { DevTools, FetchInterceptor };

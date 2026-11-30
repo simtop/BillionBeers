@@ -5,7 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { DevTools } = require('./web_smoke_devtools.cjs');
+const { DevTools, FetchInterceptor } = require('./web_smoke_devtools.cjs');
 
 const distribution = path.resolve(process.argv[2] || 'web-app/build/dist/wasmJs/productionExecutable');
 const prefix = '/web-smoke/';
@@ -597,26 +597,14 @@ async function main() {
         errors.push(`console.${event.type}: ${values}`);
       }
     });
-    devtools.on('Fetch.requestPaused', async event => {
-      requests.push(event.request.url);
-      try {
-        if (event.request.url.startsWith('https://brewbuddy.dev/')) {
-          const fixture = fixtureResponse(event.request.url);
-          await devtools.send('Fetch.fulfillRequest', {
-            requestId: event.requestId,
-            responseCode: fixture.status,
-            responseHeaders: Object.entries(fixture.headers).map(([name, value]) => ({ name, value })),
-            body: Buffer.from(fixture.body).toString('base64'),
-          });
-        } else {
-          await devtools.send('Fetch.continueRequest', { requestId: event.requestId });
-        }
-      } catch (error) {
-        errors.push(String(error));
-      }
+    const interceptor = new FetchInterceptor(devtools, {
+      fixtureResponse,
+      onRequest: url => requests.push(url),
+      onError: error => errors.push(error),
     });
     await devtools.send('Runtime.enable');
     await devtools.send('Page.enable');
+    await devtools.send('Network.enable');
     await devtools.send('Fetch.enable', { patterns: [{ urlPattern: 'https://brewbuddy.dev/*', requestStage: 'Request' }] });
     await devtools.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await devtools.send('Emulation.setUserAgentOverride', { userAgent: browserVersion.userAgent, acceptLanguage: 'en' });
@@ -743,6 +731,7 @@ async function main() {
     const browseHistory = await verifyBrowseHistory(devtools);
     const warmMissingBeer = await verifyWarmMissingBeer(devtools);
     const savedFilterHistory = await verifySavedFilterHistory(devtools);
+    await interceptor.drain();
     if (errors.length) throw new Error(`Unexpected browser errors: ${errors.join('; ')}`);
     console.log(JSON.stringify({ distribution, url: `http://127.0.0.1:${port}${prefix}`, browser: browserVersion.product, coldMissingBeer, compact, compactFilterForms, route, wide, wideRoute, cachedDetailReload: route, browseHistory, warmMissingBeer, savedFilterHistory, warnings, errors }, null, 2));
   } catch (error) {
