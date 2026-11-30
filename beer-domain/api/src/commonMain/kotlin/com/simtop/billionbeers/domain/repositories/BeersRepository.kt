@@ -7,6 +7,7 @@ import com.simtop.billionbeers.domain.models.BeerLocalFlags
 import com.simtop.billionbeers.domain.models.BeerPage
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.CatalogCacheStatus
+import com.simtop.billionbeers.domain.models.FavoriteBeerPreview
 import com.simtop.core.core.CachePolicy
 import com.simtop.core.core.Either
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,12 @@ interface BeersRepository {
   suspend fun countCatalogDBEntries(): Int = countDBEntries()
 
   fun observeFavoriteBeers(): Flow<List<Beer>>
+
+  /** Ordered compact favorites, limited before mapping by backends that support it. */
+  fun observeFavoritePreviews(limit: Int): Flow<List<FavoriteBeerPreview>> =
+    observeFavoriteBeers().map { beers ->
+      beers.take(limit).map { FavoriteBeerPreview(it.id, it.name, it.imageUrl, it.availability) }
+    }
 
   suspend fun getAllBeersFromDB(): List<Beer>
 

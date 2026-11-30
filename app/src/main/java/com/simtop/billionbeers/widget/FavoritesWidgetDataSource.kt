@@ -19,8 +19,10 @@ internal fun BeersRepository.observeFavoritesWidgetItems(
 ): Flow<List<FavoritesWidgetItem>> = flow {
   var lastGoodItems = emptyList<FavoritesWidgetItem>()
   emitAll(
-    observeFavoriteBeers()
-      .map { it.toFavoritesWidgetItems() }
+    observeFavoritePreviews(FAVORITES_WIDGET_LIMIT)
+      .map { previews ->
+        previews.map { FavoritesWidgetItem(it.id, it.name, it.imageUrl, it.availability) }
+      }
       .onEach { lastGoodItems = it }
       .retryWithErrorState { error ->
         onReadFailure(error)

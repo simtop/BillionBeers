@@ -41,6 +41,30 @@ class BeersDatabaseJvmTest {
   }
 
   @Test
+  fun favoritePreviewsAreLimitedAndOrderedByNameThenId() = runBlocking {
+    val storage = BeersLocalSourceImpl(db)
+    db
+      .beersDao()
+      .insertIgnoringConflicts(
+        listOf(
+          beer("4", "Zulu", isFavorite = true),
+          beer("2", "Alpha", isFavorite = true),
+          beer("1", "Alpha", isFavorite = true),
+          beer("3", "Bravo", isFavorite = true),
+          beer("0", "Ignored", isFavorite = false),
+        )
+      )
+
+    assertEquals(listOf("1", "2", "3"), storage.observeFavoritePreviews(3).first().map { it.id })
+    storage.upsertAvailability(storage.getBeerById("4")!!.copy(availability = false))
+    assertEquals(listOf("1", "2", "3"), storage.observeFavoritePreviews(3).first().map { it.id })
+    storage.upsertFavorite(storage.getBeerById("1")!!.copy(isFavorite = false))
+    val updated = storage.observeFavoritePreviews(3).first()
+    assertEquals(listOf("2", "3", "4"), updated.map { it.id })
+    assertFalse(updated.last().availability)
+  }
+
+  @Test
   fun insertPageCommitsRowsAndBookmarkTogether() = runBlocking {
     db.beersDao().insertPage(listOf(beer("1")), "catalog:en", 2, 206, 10L)
 

@@ -12,6 +12,7 @@ import com.simtop.billionbeers.database.models.PagingStateDbModel
 import com.simtop.billionbeers.database.models.SavedFilterPresetDbModel
 import com.simtop.billionbeers.storage.api.FilterPresetCapacityReachedException
 import com.simtop.billionbeers.storage.api.MAX_STORED_FILTER_PRESETS
+import com.simtop.billionbeers.storage.api.StoredFavoriteBeerPreview
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -33,6 +34,12 @@ abstract class BeersDao {
 
   @Query("SELECT * FROM beers WHERE is_favorite = 1 ORDER BY name, id")
   abstract fun getFavoriteBeers(): Flow<List<BeerDbModel>>
+
+  @Query(
+    "SELECT id, name, image_url AS imageUrl, availability FROM beers " +
+      "WHERE is_favorite = 1 ORDER BY name, id LIMIT :limit"
+  )
+  abstract fun getFavoritePreviews(limit: Int): Flow<List<StoredFavoriteBeerPreview>>
 
   @Query("SELECT * FROM filter_presets ORDER BY updated_at DESC, name, id")
   abstract fun getFilterPresets(): Flow<List<SavedFilterPresetDbModel>>

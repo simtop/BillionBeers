@@ -28,8 +28,9 @@ composition observe later database values. Both boundaries must be handled.
 ## Decision
 
 **Room remains the only favorite-state source of truth, with one shared observable widget
-projection.** The projection uses the repository's ordered favorite Flow, maps it to the at-most-three
-items the widget can display, and applies `distinctUntilChanged()` after that mapping. Changes below
+projection.** The projection uses the repository's ordered compact favorite Flow. Room selects the
+four displayed fields and limits the result to three rows. The widget applies `distinctUntilChanged()`
+after mapping those rows. Changes below
 the visible three items therefore do not schedule unnecessary widget work.
 
 **An active Glance composition collects that projection.** `provideGlance()` converts the projection

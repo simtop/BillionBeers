@@ -2,6 +2,8 @@ package com.simtop.billionbeers.widget
 
 import com.simtop.billionbeers.domain.models.Beer
 
+internal const val FAVORITES_WIDGET_LIMIT = 3
+
 data class FavoritesWidgetItem(
   val id: String,
   val name: String,
@@ -9,7 +11,9 @@ data class FavoritesWidgetItem(
   val availability: Boolean,
 )
 
-fun List<Beer>.toFavoritesWidgetItems(maxItems: Int = 3): List<FavoritesWidgetItem> =
+fun List<Beer>.toFavoritesWidgetItems(
+  maxItems: Int = FAVORITES_WIDGET_LIMIT
+): List<FavoritesWidgetItem> =
   asSequence()
     .take(maxItems)
     .map {

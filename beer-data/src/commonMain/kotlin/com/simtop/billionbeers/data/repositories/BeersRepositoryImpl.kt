@@ -268,6 +268,18 @@ class BeersRepositoryImpl(
       list.map { beersMapper.fromStoredBeerToBeer(it) }
     }
 
+  override fun observeFavoritePreviews(limit: Int) =
+    beersStorage.observeFavoritePreviews(limit).map { previews ->
+      previews.map {
+        com.simtop.billionbeers.domain.models.FavoriteBeerPreview(
+          it.id,
+          it.name,
+          it.imageUrl,
+          it.availability,
+        )
+      }
+    }
+
   override suspend fun getAllBeersFromDB() = observeBeers().first()
 
   override suspend fun getBeerById(id: String): Beer? =
