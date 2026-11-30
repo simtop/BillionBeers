@@ -10,8 +10,6 @@ import com.simtop.core.core.EpochTimeProvider
 import com.simtop.core.core.SystemEpochTimeProvider
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 
 fun interface SavedFilterPresetIdProvider {
   fun newId(): String
@@ -32,23 +30,9 @@ class SaveFilterPresetUseCase(
   ): Either<SaveFilterPresetError, Unit> {
     val normalizedName =
       normalizeFilterPresetName(name) ?: return Either.Left(SaveFilterPresetError.InvalidName)
-    val existingId =
-      try {
-        repository
-          .observeSavedFilterPresets()
-          .first()
-          .firstOrNull {
-            it.name == normalizedName && it.query == query
-          }
-          ?.id
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        return Either.Left(SaveFilterPresetError.Unknown(e))
-      }
     return repository.saveFilterPreset(
       SavedFilterPreset(
-        id = existingId ?: idProvider.newId(),
+        id = idProvider.newId(),
         name = normalizedName,
         query = query,
         updatedAt = epochTimeProvider.epochMillis(),
