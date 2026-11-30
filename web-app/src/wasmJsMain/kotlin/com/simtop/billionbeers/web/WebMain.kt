@@ -290,7 +290,12 @@ private class WebRouteSession(
     lastObservedToken = token
     resolutionJob?.cancel()
     resolutionJob = scope.launch {
-      val result = resolveWebHash(hash, runtime.repository::getBeerById)
+      val result =
+        resolveWebHash(
+          hash,
+          { kind, id -> findWebBrowseName(runtime.catalogMetadataRepository, kind, id) },
+          runtime.repository::getBeerById,
+        )
       if (closed || window.location.hash != hash || webHistoryToken() != token) return@launch
       if (canonicalize && result is WebRouteResolution.Ready) {
         window.history.replaceState(null, "", result.route.toWebHash())

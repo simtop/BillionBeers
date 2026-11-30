@@ -1,6 +1,11 @@
 package com.simtop.billionbeers.web
 
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.domain.models.BeerStyle
+import com.simtop.billionbeers.domain.models.Brewery
+import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
+import com.simtop.core.core.Either
+import com.simtop.navigation.contract.BrowseCategory
 import com.simtop.navigation.contract.PortableRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +17,48 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 
 class WebRoutesTest {
+
+  @Test
+  fun restoredBrowseRoutesRecoverNamesForColdLinksAndForwardNavigation() = runTest {
+    val metadata =
+      object : BeerCatalogMetadataRepository {
+        override suspend fun getBeerStyles() = Either.Right(listOf(BeerStyle("17", "Porter")))
+
+        override suspend fun getBreweries() =
+          Either.Right(listOf(Brewery("23", "Brewery name", "", null, "")))
+      }
+    suspend fun resolve(hash: String) =
+      resolveWebHash(
+        hash,
+        { kind, id -> findWebBrowseName(metadata, kind, id) },
+        { error("Unexpected beer lookup") },
+      )
+    val style = PortableRoute.BeerBrowseSelection(BrowseCategory.Style("17", "Porter"))
+    val brewery = PortableRoute.BeerBrowseSelection(BrowseCategory.Brewery("23", "Brewery name"))
+    assertEquals(WebRouteResolution.Ready(style), resolve("#browse/style/17"))
+    assertEquals(WebRouteResolution.Ready(brewery), resolve("#browse/brewery/23"))
+    val history = WebHistoryFixture(PortableRoute.BeerBrowse)
+    history.push(style)
+    assertTrue(history.back())
+    assertTrue(history.forward())
+    assertEquals(WebRouteResolution.Ready(style), resolve(history.currentHash))
+  }
+
+  @Test
+  fun browseNameFailureFallsBackToIdAndCancellationPropagates() = runTest {
+    val expected =
+      WebRouteResolution.Ready(PortableRoute.BeerBrowseSelection(BrowseCategory.Style("17", "17")))
+    assertEquals(
+      expected,
+      resolveWebHash("#browse/style/17", { _, _ -> error("offline") }) { null },
+    )
+    assertEquals(expected, resolveWebHash("#browse/style/17", { _, _ -> null }) { null })
+    assertFailsWith<CancellationException> {
+      resolveWebHash("#browse/style/17", { _, _ -> throw CancellationException("cancelled") }) {
+        null
+      }
+    }
+  }
 
   @Test
   fun failedCacheReadOpensDetailForRetryAndCancellationPropagates() = runTest {
