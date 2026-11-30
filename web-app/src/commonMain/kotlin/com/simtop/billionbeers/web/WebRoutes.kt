@@ -1,6 +1,7 @@
 package com.simtop.billionbeers.web
 
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.contract.BrowseCategory
 import com.simtop.navigation.contract.PortableRoute
 
@@ -35,9 +36,14 @@ internal suspend fun resolveWebHash(
         )
       )
     is WebRouteDestination.BeerDetail ->
-      findLocalBeer(destination.id)?.let {
-        WebRouteResolution.Ready(PortableRoute.BeerDetail(it.id))
-      } ?: WebRouteResolution.MissingBeer(destination.id)
+      runSuspendCatching { findLocalBeer(destination.id) }
+        .fold(
+          onSuccess = { beer ->
+            beer?.let { WebRouteResolution.Ready(PortableRoute.BeerDetail(it.id)) }
+              ?: WebRouteResolution.MissingBeer(destination.id)
+          },
+          onFailure = { WebRouteResolution.Ready(PortableRoute.BeerDetail(destination.id)) },
+        )
   }
 
 internal sealed interface WebRouteDestination {

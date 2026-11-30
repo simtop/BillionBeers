@@ -4,12 +4,25 @@ import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.navigation.contract.PortableRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 
 class WebRoutesTest {
+
+  @Test
+  fun failedCacheReadOpensDetailForRetryAndCancellationPropagates() = runTest {
+    assertEquals(
+      WebRouteResolution.Ready(PortableRoute.BeerDetail("42")),
+      resolveWebHash("#beer/42") { error("read failed") },
+    )
+    assertFailsWith<CancellationException> {
+      resolveWebHash("#beer/42") { throw CancellationException("cancelled") }
+    }
+  }
 
   @Test
   fun missingLocalBeerIsAnExplicitOutcome() = runTest {

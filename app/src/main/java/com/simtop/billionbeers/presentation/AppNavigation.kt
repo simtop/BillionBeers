@@ -217,7 +217,7 @@ private suspend fun handleDeepLink(
     }
     // An unresolvable beer id stays on the current screen.
     is PortableRoute.BeerDetail ->
-      viewModel.resolveBeer(destination.beerId)?.let { navigateToBeerDetail(destination.beerId) }
+      if (viewModel.canOpenBeerLink(destination.beerId)) navigateToBeerDetail(destination.beerId)
     else -> Unit
   }
 }

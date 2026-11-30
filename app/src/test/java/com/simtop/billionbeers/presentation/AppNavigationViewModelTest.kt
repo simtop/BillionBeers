@@ -4,10 +4,12 @@ import com.simtop.billionbeers.domain.errors.SaveFilterPresetError
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.SavedFilterPreset
+import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.testing.MainDispatcherExtension
 import com.simtop.billionbeers.testing.domain.FakeBeersRepository
 import com.simtop.billionbeers.testing.domain.FakeSavedFilterPresetsRepository
 import com.simtop.core.core.Either
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -23,6 +25,22 @@ class AppNavigationViewModelTest {
   @JvmField @Rule val mainDispatcher = MainDispatcherExtension()
   private val testDispatcher
     get() = mainDispatcher.testDispatcher
+
+  @Test
+  fun `detail link opens for read errors but propagates cancellation`() =
+    runTest(testDispatcher) {
+      var failure: Exception = IllegalStateException("read failed")
+      val repository =
+        object : BeersRepository by FakeBeersRepository() {
+          override suspend fun getBeerById(id: String): Beer? = throw failure
+        }
+      val viewModel = AppNavigationViewModel(repository, FakeSavedFilterPresetsRepository())
+
+      expectThat(viewModel.canOpenBeerLink("42")).isEqualTo(true)
+      failure = CancellationException("cancelled")
+      val result = runCatching { viewModel.canOpenBeerLink("42") }
+      expectThat(result.exceptionOrNull() is CancellationException).isEqualTo(true)
+    }
 
   @Test
   fun `cached deep link beer resolves from local repository`() =
