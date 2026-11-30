@@ -108,6 +108,24 @@ class IosDeepLinkResolverTest {
     assertEquals(cancellation, result.exceptionOrNull())
   }
 
+  @Test
+  fun cacheReadFailureOpensDetailForRetry() = runTest {
+    val repository =
+      object : BeersRepository by FakeBeersRepository() {
+        override suspend fun getBeerById(id: String): Beer? = error("read failed")
+      }
+
+    assertEquals(
+      PortableRoute.BeerDetail("42"),
+      resolveIosDeepLink(
+        DeepLinkParser.SCHEME,
+        DeepLinkParser.HOST_BEERS,
+        listOf("42"),
+        repository,
+      ),
+    )
+  }
+
   private fun recordingRepository(
     fake: FakeBeersRepository,
     lookups: MutableList<String>,

@@ -8,6 +8,7 @@ import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.domain.repositories.SavedFilterPresetsRepository
 import com.simtop.billionbeers.domain.usecases.SaveFilterPresetUseCase
 import com.simtop.core.core.Either
+import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.AndroidNavigationContribution
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -26,6 +27,14 @@ class AppNavigationViewModel(
 
   // Resolves a deep-linked beer id against the local cache - portable routes only carry the id.
   suspend fun resolveBeer(beerId: String): Beer? = beersRepository.getBeerById(beerId)
+
+  suspend fun canOpenBeerLink(beerId: String): Boolean = runSuspendCatching {
+    resolveBeer(beerId)
+  }
+    .fold(
+      onSuccess = { it != null },
+      onFailure = { true },
+    )
 
   suspend fun savePreset(
     name: String,
