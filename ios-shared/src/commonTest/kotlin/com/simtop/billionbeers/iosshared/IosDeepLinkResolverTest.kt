@@ -83,6 +83,7 @@ class IosDeepLinkResolverTest {
         Triple("https", DeepLinkParser.HOST_BEERS, listOf("42")),
         Triple(DeepLinkParser.SCHEME, null, listOf("42")),
         Triple(DeepLinkParser.SCHEME, "unknown", listOf("42")),
+        Triple(DeepLinkParser.SCHEME, DeepLinkParser.HOST_BEERS, listOf("42", "extra")),
         Triple(DeepLinkParser.SCHEME, DeepLinkParser.HOST_FAVORITES, listOf("extra")),
       )
 

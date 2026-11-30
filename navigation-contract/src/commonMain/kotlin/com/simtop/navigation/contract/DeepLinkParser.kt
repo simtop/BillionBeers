@@ -16,10 +16,10 @@ object DeepLinkParser {
         }
       HOST_BEERS -> {
         val beerId = pathSegments.firstOrNull()
-        if (beerId.isNullOrBlank()) {
-          PortableRoute.BeersList
-        } else {
-          PortableRoute.BeerDetail(beerId)
+        when {
+          pathSegments.size > 1 -> null
+          beerId.isNullOrBlank() -> PortableRoute.BeersList
+          else -> PortableRoute.BeerDetail(beerId)
         }
       }
       else -> null
