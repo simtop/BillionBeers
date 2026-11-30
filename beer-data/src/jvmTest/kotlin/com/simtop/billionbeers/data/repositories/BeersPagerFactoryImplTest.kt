@@ -498,6 +498,21 @@ class BeersPagerFactoryImplTest {
       expectThat(repository.countDBEntries()).isEqualTo(26)
     }
 
+  @Test
+  fun `unknown total requests the next page after a nonempty first page`() =
+    runTest(testDispatcher) {
+      beersRemoteSource.setBeersResponse(page = 1, beers = listOf(apiItem(id = "1")))
+      beersRemoteSource.setBeersResponse(page = 2, beers = listOf(apiItem(id = "2")))
+      val pager = factory.create()
+
+      pager.loadFirstPage()
+      pager.loadNextPage()
+
+      expectThat(beersRemoteSource.requestedPages.toList()).isEqualTo(listOf(1, 2))
+      expectThat(repository.getBeerById("2")).isNotNull()
+      expectThat(pager.pagingState.value).isEqualTo(PagingState.Success(totalCount = null))
+    }
+
   // The paging_state bookmark is exact where the row-count estimate is not: a partial page leaves
   // fewer rows than pages fetched, so resume must trust the stored next_key, not rows/pageSize.
   @Test

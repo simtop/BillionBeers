@@ -94,6 +94,18 @@ class BeersRemoteSourceTest : TestMockWebService() {
   }
 
   @Test
+  fun `negative total is absent but a zero total remains valid`() {
+    mockHttpResponse(FAKE_JSON, HttpURLConnection.HTTP_OK, mapOf("X-Total-Count" to "-1"))
+    val negative = runBlocking { remoteSource.getListOfBeers(1) }
+    assertEquals(listOf("1"), negative.items.map { it.id })
+    assertEquals(null, negative.totalCount)
+
+    mockHttpResponse(FAKE_JSON, HttpURLConnection.HTTP_OK, mapOf("X-Total-Count" to "0"))
+    val zero = runBlocking { remoteSource.getListOfBeers(1) }
+    assertEquals(0, zero.totalCount)
+  }
+
+  @Test
   fun `throws the neutral HTTP failure carrying the status code when the service fails`() {
     mockHttpResponse(FAKE_JSON, HttpURLConnection.HTTP_UNAVAILABLE)
 
