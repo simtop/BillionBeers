@@ -50,6 +50,14 @@ interface BeersStorage {
 
   fun observeFavoriteBeers(): Flow<List<StoredBeer>>
 
+  /** Backends may override this fallback to limit rows and columns in the underlying read. */
+  fun observeFavoritePreviews(limit: Int): Flow<List<StoredFavoriteBeerPreview>> =
+    observeFavoriteBeers().map { beers ->
+      beers.take(limit).map {
+        StoredFavoriteBeerPreview(it.id, it.name, it.imageUrl, it.availability)
+      }
+    }
+
   suspend fun insertAll(beers: List<StoredBeer>)
 
   /**

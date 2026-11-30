@@ -8,6 +8,7 @@ import com.simtop.billionbeers.database.utils.Converters
 import com.simtop.billionbeers.storage.api.BeersStorage
 import com.simtop.billionbeers.storage.api.StoredBeer
 import com.simtop.billionbeers.storage.api.StoredBeerLocalFlags
+import com.simtop.billionbeers.storage.api.StoredFavoriteBeerPreview
 import com.simtop.billionbeers.storage.api.StoredFilterPreset
 import com.simtop.billionbeers.storage.api.StoredPagingState
 import com.simtop.core.core.EpochTimeProvider
@@ -44,6 +45,11 @@ class BeersLocalSourceImpl(
 
   override fun observeFavoriteBeers(): Flow<List<StoredBeer>> =
     db.beersDao().getFavoriteBeers().map { beers -> beers.map { it.toStoredBeer() } }
+
+  override fun observeFavoritePreviews(limit: Int): Flow<List<StoredFavoriteBeerPreview>> {
+    require(limit >= 0)
+    return db.beersDao().getFavoritePreviews(limit)
+  }
 
   override fun observeSavedFilterPresets(): Flow<List<StoredFilterPreset>> =
     db.beersDao().getFilterPresets().map { presets -> presets.map { it.toStoredFilterPreset() } }
