@@ -58,8 +58,6 @@ import com.simtop.navigation.contract.PortableRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 import platform.UIKit.UIViewController
 
@@ -73,13 +71,26 @@ public class IosAppSession(languageCode: String = "en") {
     )
   private val strings = IosLocalizedStrings.forLanguage(languageCode)
   private val routeRequests = IosRouteRequestBuffer()
-  private val scope = CoroutineScope(SupervisorJob() + runtime.coroutineDispatcherProvider.io)
+  private val scope = CoroutineScope(SupervisorJob() + runtime.coroutineDispatcherProvider.main)
   private val onboardingScope =
     CoroutineScope(SupervisorJob() + runtime.coroutineDispatcherProvider.main)
   private val onboarding = OnboardingController(IosOnboardingStore(), onboardingScope)
   private val onboardingStrings = OnboardingStrings.forLanguage(languageCode)
   private var bypassWelcome by mutableStateOf(false)
   private var closed = false
+  private val deepLinkDelivery =
+    IosDeepLinkDelivery(
+      scope,
+      runtime.coroutineDispatcherProvider.io,
+      { url ->
+        resolveIosDeepLink(url, runtime.repository)
+      },
+    ) { route ->
+      if (!closed) {
+        bypassWelcome = true
+        routeRequests.trySend(route)
+      }
+    }
 
   public val viewController: UIViewController = ComposeUIViewController {
     IosShell(
@@ -97,16 +108,7 @@ public class IosAppSession(languageCode: String = "en") {
   /** Delivers a supported URL without exposing repositories or navigation internals to Swift. */
   public fun handleDeepLink(url: String) {
     if (closed) return
-    scope.launch {
-      resolveIosDeepLink(url, runtime.repository)?.let { route ->
-        withContext(runtime.coroutineDispatcherProvider.main) {
-          if (!closed) {
-            bypassWelcome = true
-            routeRequests.trySend(route)
-          }
-        }
-      }
-    }
+    deepLinkDelivery.deliver(url)
   }
 
   public fun close() {
