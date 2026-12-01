@@ -258,6 +258,39 @@ class MainActivityComposeTest {
     }
   }
 
+  @Test
+  fun favoriteCanBeOpenedFromFavoritesAndRemovedBackToEmptyState() =
+    runMainActivityTest(composeTestRule) {
+      val context = InstrumentationRegistry.getInstrumentation().targetContext
+      val add =
+        context.getString(com.simtop.billionbeers.presentation.android.R.string.add_to_favorites)
+      val remove =
+        context.getString(
+          com.simtop.billionbeers.presentation.android.R.string.remove_from_favorites
+        )
+      val beerRow = hasTestTag("beer_list_item") and hasText(fakeBeer.name)
+
+      homeScreen {
+        waitUntilNodeWithTextIsDisplayed(fakeBeer.name)
+        clickOnBeer(fakeBeer.name)
+      }
+      onNodeWithContentDescription(add).performClick()
+      onNodeWithContentDescription(remove).assertIsDisplayed()
+      pressBack()
+
+      onNodeWithTag("favorites_tab").performClick()
+      assertSelectedTab("favorites_tab")
+      onNode(beerRow).assertIsDisplayed().performClick()
+      detailScreen { waitUntilNodeWithTextIsDisplayed(fakeBeer.description) }
+      onNodeWithContentDescription(remove).performClick()
+      onNodeWithContentDescription(add).assertIsDisplayed()
+      pressBack()
+
+      assertSelectedTab("favorites_tab")
+      onNodeWithTag("favorites_empty").assertIsDisplayed()
+      onNode(beerRow).assertDoesNotExist()
+    }
+
   private fun completeWelcome() {
     composeTestRule.onNodeWithText("Next").performClick()
     composeTestRule.onNodeWithText("Build your own collection.").assertIsDisplayed()
