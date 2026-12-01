@@ -1,7 +1,7 @@
 [versions]
 # Core
 org-jetbrains-kotlin = "2.4.21"
-com-google-devtools-ksp = "2.3.12"
+com-google-devtools-ksp = "2.3.14"
 dev-zacsweers-metro = "1.5.1"
 android-gradle-plugin = "9.2.1"
 compileSdk = "37"
@@ -15,7 +15,7 @@ androidx-material3-adaptive = "1.3.0"
 androidx-room = "2.8.5"
 androidx-test = "1.7.0"
 androidx-test-espresso = "3.7.0"
-androidx-test-uiautomator = "2.4.0"
+androidx-test-uiautomator = "2.4.1"
 androidx-tracing = "1.0.1"
 # 1.5.0-alpha01+ works with AGP 9's new DSL (no TestedExtension), so android.newDsl=false is not needed.
 androidx-benchmark = "1.5.0"
@@ -40,7 +40,7 @@ com-squareup-okhttp3 = "5.5.1"
 io-ktor = "3.6.1"
 
 # Testing
-io-mockk = "1.14.11"
+io-mockk = "1.14.12"
 junit5 = "6.1.3"
 androidJunit5 = "2.0.2"
 strikt = "0.35.1"
@@ -50,17 +50,17 @@ paparazzi = "2.0.0-alpha05.1"
 
 # KotlinX
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization-json = "1.12.0"
+kotlinx-serialization-json = "1.13.0"
 
 # Tools
-spotless = "8.10.4"
+spotless = "8.12.0"
 # Explicit formatter version: a Spotless upgrade must not silently change formatting rules.
 ktfmt = "0.64"
 detekt = "1.23.8"
 compose-rules = "0.6.8"
 dependency-guard = "0.5.0"
 kotlinpoet = "2.4.0"
-cytoscape = "3.34.4"
+cytoscape = "3.35.0"
 
 vitrine = "0.1.0"
 
