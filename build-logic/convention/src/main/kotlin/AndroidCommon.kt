@@ -20,8 +20,13 @@ import com.android.build.api.dsl.CommonExtension
  * (`the<LibrariesForLibs>()`) needs a `Project` receiver, which an extension on `CommonExtension`
  * does not have.
  */
-fun CommonExtension.configureBillionBeersAndroid(compileSdkVersion: Int, minSdkVersion: Int) {
+fun CommonExtension.configureBillionBeersAndroid(
+  compileSdkVersion: Int,
+  compileSdkMinorVersion: Int,
+  minSdkVersion: Int,
+) {
   compileSdk = compileSdkVersion
+  compileSdkMinor = compileSdkMinorVersion
 
   defaultConfig.apply {
     minSdk = minSdkVersion
