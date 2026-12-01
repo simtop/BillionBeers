@@ -4,12 +4,23 @@ set -euo pipefail
 record_all="${RECORD_ALL:-false}"
 use_clean="${USE_CLEAN:-false}"
 modules="${MODULES:-}"
+dependency_verification="${DEPENDENCY_VERIFICATION:-strict}"
+
+case "$dependency_verification" in
+  strict|off) ;;
+  *) printf 'ERROR: invalid dependency verification mode: %s\n' "$dependency_verification" >&2; exit 2 ;;
+esac
 
 if [[ "$record_all" == "true" ]]; then
   if [[ "$use_clean" == "true" ]]; then
-    exec ./gradlew cleanRecordPaparazziDebug
+    gradle_args=(cleanRecordPaparazziDebug)
+  else
+    gradle_args=(recordPaparazziDebug)
   fi
-  exec ./gradlew recordPaparazziDebug
+  if [[ "$dependency_verification" == "off" ]]; then
+    gradle_args+=(--dependency-verification off)
+  fi
+  exec ./gradlew "${gradle_args[@]}"
 fi
 
 if [[ -z "$modules" ]]; then
@@ -30,6 +41,9 @@ for module in $modules; do
   gradle_args+=("${module}:recordPaparazziDebug")
 done
 
+if [[ "$dependency_verification" == "off" ]]; then
+  gradle_args+=(--dependency-verification off)
+fi
 printf 'Running command: ./gradlew'
 printf ' %q' "${gradle_args[@]}"
 printf '\n'
