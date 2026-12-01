@@ -98,6 +98,36 @@ class ConventionPluginFunctionalTest {
   }
 
   @Test
+  fun `Android conventions configure the catalog compile SDK minor version`() {
+    writeAndroidFixture("include(\":testing-utils\")")
+    writeFile("testing-utils/build.gradle.kts", "")
+    writeBuildFile(
+      """
+      plugins {
+        id("billionbeers.android.library")
+      }
+
+      android {
+        namespace = "com.simtop.conventiontest"
+      }
+
+      tasks.register("assertCompileSdkMinor") {
+        doLast {
+          val android = project.extensions.getByType<com.android.build.api.dsl.CommonExtension>()
+          check(android.compileSdk == 37)
+          check(android.compileSdkMinor == 1)
+          println("COMPILE_SDK_MINOR_OK")
+        }
+      }
+      """.trimIndent(),
+    )
+
+    val result = runner().withArguments("assertCompileSdkMinor", "--stacktrace").build()
+
+    assertTrue(result.output.contains("COMPILE_SDK_MINOR_OK"), result.output)
+  }
+
+  @Test
   fun `screenshot generation is not attached to instrumented compilation`() {
     writeScreenshotFixture()
     writeBuildFile(
