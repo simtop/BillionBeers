@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,17 @@ def eligible(pr: dict, repo: str, base: str) -> bool:
     )
 
 
+def graph_approval_status(api_client, pr: dict, reconcile) -> str | None:
+    preparation = reconcile.preparation_current(api_client, pr)
+    if (not preparation or preparation.get("head_sha") != pr.get("head", {}).get("sha")
+            or preparation.get("status") != "completed"
+            or preparation.get("conclusion") != "failure"):
+        return None
+    diagnosis = reconcile.preparation_snapshot(api_client, preparation)
+    category = (diagnosis or {}).get("category")
+    return category if category in {"coordinate_change", "evidence_unavailable"} else None
+
+
 class Updater:
     def __init__(self, repo: str, base: str, directory: Path, *, dry_run: bool = False,
                  event_name: str = ""):
@@ -69,6 +81,21 @@ class Updater:
         # Include preparation and queued runs, not just the aggregate CI check.
         return any(run.get("status") != "completed"
                    for page in pages for run in page["workflow_runs"])
+
+    def graph_approval_status(self, pr: dict) -> str | None:
+        if pr.get("user", {}).get("login") != "dependabot[bot]":
+            return None
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if not token:
+            token = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
+        script = Path(__file__).with_name("reconcile-ci-report.py")
+        spec = importlib.util.spec_from_file_location("ci_report_reconcile", script)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("could not load dependency preparation reporting")
+        reconcile = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reconcile)
+        client = reconcile.GitHub(token, self.repo)
+        return graph_approval_status(client, pr, reconcile)
 
     def has_master_ci(self, sha: str) -> bool:
         query = urlencode({"head_sha": sha, "per_page": 100})
@@ -139,6 +166,13 @@ class Updater:
             raise RuntimeError("could not determine whether the branch is up to date")
         if self.busy(head):
             self.report(number, "CI or preparation is still active; retry after it finishes")
+            return
+        graph_status = self.graph_approval_status(pr)
+        if graph_status == "coordinate_change":
+            self.report(number, "dependency graph approval is pending; defer the base refresh")
+            return
+        if graph_status == "evidence_unavailable":
+            self.report(number, "dependency preparation evidence is unavailable; defer the base refresh")
             return
 
         merged = self.git("merge-tree", "--write-tree", head, base_sha, check=False)
