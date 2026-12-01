@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { DevTools } = require('./web_smoke_devtools.cjs');
+const { DevTools, FetchInterceptor } = require('./web_smoke_devtools.cjs');
 
 function connection(timeoutMs = 10) {
   const socket = {
@@ -32,9 +32,89 @@ test('normal replies and protocol errors settle and release requests', async () 
   socket.reply({ id: socket.sent[0].id, result: { product: 'Chrome' } });
   assert.deepEqual(await success, { product: 'Chrome' });
   const failure = client.send('Unknown.command');
-  socket.reply({ id: socket.sent[1].id, error: { message: 'Unknown command' } });
-  await assert.rejects(failure, /Unknown command/);
+  socket.reply({ id: socket.sent[1].id, error: { code: -32601, message: 'Unknown command' } });
+  await assert.rejects(failure, error => error.message === 'Unknown command' && error.code === -32601);
   assert.equal(client.pending.size, 0);
+});
+
+function interception() {
+  const { socket, client } = connection(250);
+  const errors = [];
+  const requests = [];
+  const interceptor = new FetchInterceptor(client, {
+    fixtureResponse: () => ({ status: 200, headers: {}, body: '[]' }),
+    onRequest: url => requests.push(url),
+    onError: error => errors.push(error),
+    cancellationWaitMs: 20,
+  });
+  const pause = (networkId = 'network-1') => socket.reply({
+    method: 'Fetch.requestPaused',
+    params: { requestId: 'interception-1', networkId, request: { url: 'https://brewbuddy.dev/beers' } },
+  });
+  const canceled = (requestId = 'network-1') => socket.reply({
+    method: 'Network.loadingFailed', params: { requestId, canceled: true },
+  });
+  const reject = () => socket.reply({
+    id: socket.sent[0].id, error: { code: -32602, message: 'Invalid InterceptionId.' },
+  });
+  return { socket, interceptor, errors, requests, pause, canceled, reject };
+}
+
+test('canceled intercepted requests tolerate a stale interception, in either event order', async () => {
+  for (const cancelFirst of [true, false]) {
+    const fixture = interception();
+    fixture.pause();
+    await Promise.resolve();
+    if (cancelFirst) fixture.canceled();
+    fixture.reject();
+    if (!cancelFirst) {
+      await Promise.resolve();
+      fixture.canceled();
+    }
+    await fixture.interceptor.drain();
+    assert.deepEqual(fixture.errors, []);
+    assert.deepEqual(fixture.requests, ['https://brewbuddy.dev/beers']);
+  }
+});
+
+test('a stale interception without matching cancellation remains a failure', async () => {
+  for (const networkId of ['network-1', null]) {
+    const fixture = interception();
+    fixture.pause(networkId);
+    await Promise.resolve();
+    fixture.canceled('another-request');
+    fixture.reject();
+    await fixture.interceptor.drain();
+    assert.match(fixture.errors[0], /Invalid InterceptionId/);
+  }
+});
+
+test('other protocol failures are not hidden by request cancellation', async () => {
+  const fixture = interception();
+  fixture.pause();
+  await Promise.resolve();
+  fixture.canceled();
+  fixture.socket.reply({ id: fixture.socket.sent[0].id, error: { code: -32602, message: 'Other failure' } });
+  await fixture.interceptor.drain();
+  assert.match(fixture.errors[0], /Other failure/);
+});
+
+test('requests outside the fixture origin continue without a fixture response', async () => {
+  const fixture = interception();
+  fixture.socket.reply({
+    method: 'Fetch.requestPaused',
+    params: {
+      requestId: 'external-1',
+      networkId: 'network-external',
+      request: { url: 'https://other.example/test' },
+    },
+  });
+  assert.equal(fixture.socket.sent[0].method, 'Fetch.continueRequest');
+  assert.deepEqual(fixture.socket.sent[0].params, { requestId: 'external-1' });
+  fixture.socket.reply({ id: fixture.socket.sent[0].id, result: {} });
+  await fixture.interceptor.drain();
+  assert.deepEqual(fixture.requests, ['https://other.example/test']);
+  assert.deepEqual(fixture.errors, []);
 });
 
 test('socket closure before Browser.close acknowledgement settles every request', async () => {
