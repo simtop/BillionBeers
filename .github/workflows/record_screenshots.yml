@@ -17,12 +17,6 @@ on:
         type: boolean
         required: false
         default: false
-      dependency_verification:
-        description: 'Strict by default. Use off only to record snapshots after reviewing a dependency graph.'
-        type: choice
-        required: true
-        default: strict
-        options: [strict, off]
 
 permissions:
   contents: read
@@ -61,7 +55,6 @@ jobs:
           RECORD_ALL: ${{ github.event.inputs.record_all }}
           MODULES: ${{ github.event.inputs.modules }}
           USE_CLEAN: ${{ github.event.inputs.use_clean }}
-          DEPENDENCY_VERIFICATION: ${{ github.event.inputs.dependency_verification }}
         run: bash .github/scripts/record-screenshots.sh
 
       - name: Package recorded screenshot changes

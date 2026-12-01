@@ -93,9 +93,6 @@ jobs:
       - name: Test screenshot inventory guard
         run: python3 .github/scripts/test_check_screenshot_inventory.py
 
-      - name: Test screenshot recording options
-        run: python3 -I .github/scripts/test_record_screenshots.py
-
       - name: Test Room schema guard
         run: python3 .github/scripts/test_check_room_schemas.py
 
