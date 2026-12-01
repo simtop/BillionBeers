@@ -53,14 +53,14 @@ kotlinx-coroutines = "1.11.0"
 kotlinx-serialization-json = "1.12.0"
 
 # Tools
-spotless = "8.10.4"
+spotless = "8.12.0"
 # Explicit formatter version: a Spotless upgrade must not silently change formatting rules.
 ktfmt = "0.64"
 detekt = "1.23.8"
 compose-rules = "0.6.8"
 dependency-guard = "0.5.0"
 kotlinpoet = "2.4.0"
-cytoscape = "3.34.4"
+cytoscape = "3.35.0"
 
 vitrine = "0.1.0"
 
