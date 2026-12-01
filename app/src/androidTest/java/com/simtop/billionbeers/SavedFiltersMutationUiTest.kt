@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simtop.billionbeers.di.BaseAppGraph
 import com.simtop.billionbeers.di.FakeBeersRepositoryModule
@@ -23,6 +24,9 @@ import com.simtop.billionbeers.domain.models.SavedFilterPreset
 import com.simtop.billionbeers.presentation.MainActivity
 import com.simtop.billionbeers.presentation.android.R as PresentationUtilsR
 import com.simtop.billionbeers.testing.android.withFailureScreenshot
+import com.simtop.billionbeers.testing.domain.FakeBeersPagerFactory
+import com.simtop.billionbeers.testing.domain.fakeBeerModel
+import com.simtop.billionbeers.utils.detailScreen
 import com.simtop.billionbeers.utils.useWithFailureScreenshot
 import com.simtop.feature.beersearch.SEARCH_FIELD_TAG
 import com.simtop.feature.beerslist.R as CatalogR
@@ -41,7 +45,13 @@ class SavedFiltersMutationUiTest {
   @get:Rule val failureScreenshots = withFailureScreenshot(composeTestRule)
 
   private val preset =
-    SavedFilterPreset("saved-ipa", "Favorite IPA", BeersQuery(search = "ipa"), 1L)
+    SavedFilterPreset(
+      "saved-ipa",
+      "Favorite IPA",
+      BeersQuery(search = "ipa", styleId = "ipa-style", breweryId = "local-brewery"),
+      1L,
+    )
+  private lateinit var fakePagerFactory: FakeBeersPagerFactory
   private val failureMessage by lazy {
     InstrumentationRegistry.getInstrumentation()
       .targetContext
@@ -84,7 +94,42 @@ class SavedFiltersMutationUiTest {
     }
     val graph = createGraphFactory<TestAppGraph.Factory>().create(context = context) as BaseAppGraph
     (graph.splitInstallManager as com.simtop.billionbeers.fakes.FakeSplitInstallManager).reset()
+    fakePagerFactory = graph.beersPagerFactory as FakeBeersPagerFactory
     (context as BillionBeersApplication).activateAppGraph(graph)
+  }
+
+  @Test
+  fun applyingPresetOpensMatchingResultAndBackReturnsToThatResult() {
+    val result =
+      fakeBeerModel.copy(
+        id = "filtered-ipa",
+        name = "Filtered IPA",
+        description = "Beer from the saved IPA filter",
+      )
+    runBlocking {
+      FakeBeersRepositoryModule.fakeBeersRepository.cacheBeersForDetail(listOf(result))
+    }
+
+    ActivityScenario.launch(MainActivity::class.java).useWithFailureScreenshot {
+      openSavedFilters()
+      composeTestRule.onNodeWithText(preset.name).performClick()
+
+      composeTestRule.waitUntil(timeoutMillis = 5_000) {
+        fakePagerFactory.createdQueries.lastOrNull() == preset.query
+      }
+      composeTestRule.runOnIdle {
+        fakePagerFactory.searchPagers.last().setData(listOf(result))
+      }
+      composeTestRule.onNodeWithText(result.name).assertIsDisplayed().performClick()
+
+      composeTestRule.detailScreen {
+        waitUntilNodeWithTextIsDisplayed(result.description)
+      }
+      pressBack()
+
+      composeTestRule.onNodeWithText(preset.name).assertIsDisplayed()
+      composeTestRule.onNodeWithText(result.name).assertIsDisplayed()
+    }
   }
 
   @Test
