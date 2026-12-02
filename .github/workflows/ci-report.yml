@@ -4,6 +4,9 @@ on:
   workflow_run:
     workflows: [BillionBeers CI, Regenerate Verification Metadata]
     types: [requested, in_progress, completed]
+  # Completion events are the fast path; this bounded sweep recovers only if one was missed.
+  schedule:
+    - cron: '*/15 * * * *'
 
 permissions:
   actions: read
@@ -13,15 +16,20 @@ permissions:
 jobs:
   refresh-gate:
     name: Refresh a CI Gate blocked by preparation
-    if: github.event.workflow_run.path == '.github/workflows/regen-verification-metadata.yml'
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+      (github.event.workflow_run.path == '.github/workflows/ci.yml' ||
+      github.event.workflow_run.path == '.github/workflows/regen-verification-metadata.yml'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
       contents: read
       pull-requests: read
+    # Serialize completion events and scheduled recovery so they cannot race a Gate rerun.
     concurrency:
-      group: dependency-gate-refresh-${{ github.event.workflow_run.head_sha }}
+      group: dependency-gate-refresh-${{ github.repository_id }}
       cancel-in-progress: false
     steps:
       - name: Checkout trusted refresh script
@@ -29,11 +37,17 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Retry only a preparation-blocked CI Gate
+      - name: Reconcile preparation-blocked CI Gates
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PREPARATION_RUN_ID: ${{ github.event.workflow_run.id }}
-        run: python3 .github/scripts/dependabot-preparation.py --refresh-ci-gate "$PREPARATION_RUN_ID"
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "$EVENT_NAME" = schedule ]; then
+            python3 .github/scripts/dependabot-preparation.py --recover-pending-gates
+          else
+            python3 .github/scripts/dependabot-preparation.py --refresh-ci-gate "$SOURCE_RUN_ID"
+          fi
 
   resolve:
     name: Resolve CI pull request

@@ -396,22 +396,22 @@ os.execv(git, [git, *args])
         reconcile.preparation_current.return_value = None
         self.assertTrue(MODULE.require_prepared_head(api, 7, reconcile))
 
-    def test_gate_waits_for_same_head_and_rejects_rebased_head(self):
-        api, reconcile, _, pr, _ = self.fixture()
+    def test_gate_fails_fast_and_records_durable_pending_identity(self):
+        api, reconcile, _, _, _ = self.fixture()
         api.pages.side_effect = None
         api.pages.return_value = [{"filename": "gradle/libs.versions.toml"}]
-        reconcile.preparation_current.side_effect = [
-            {"status": "in_progress", "conclusion": None},
-            {"id": 12, "run_attempt": 1, "status": "completed", "conclusion": "success",
-             "authoritative_valid": True, "result": {"output_sha": SHA}},
-            {"id": 12, "run_attempt": 1, "status": "completed", "conclusion": "success",
-             "authoritative_valid": True, "result": {"output_sha": SHA}},
-        ]
-        with patch.object(MODULE.time, "sleep") as sleep:
-            self.assertTrue(MODULE.require_prepared_head(api, 7, reconcile, 60, SHA))
-            sleep.assert_called_once()
-        pr["head"]["sha"] = "b" * 40
-        self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 60, SHA))
+        reconcile.preparation_current.return_value = {
+            "id": 12, "run_attempt": 1, "status": "in_progress", "conclusion": None,
+        }
+        output = io.StringIO()
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "99", "GITHUB_RUN_ATTEMPT": "1"}):
+            with contextlib.redirect_stdout(output):
+                self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, SHA))
+        self.assertEqual(1, reconcile.preparation_current.call_count)
+        self.assertIn(
+            f"DEPENDENCY_PREPARATION_PENDING ci_run_id=99 ci_attempt=1 prep_run_id=12 prep_attempt=1 head={SHA}",
+            output.getvalue(),
+        )
 
     def test_gate_rechecks_pr_head_after_final_authoritative_selection(self):
         api, reconcile, _, pr, _ = self.fixture()
@@ -427,79 +427,17 @@ os.execv(git, [git, *args])
                 pr["head"]["sha"] = "b" * 40
             return dict(current)
         reconcile.preparation_current.side_effect = select
-        self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 0, SHA))
+        self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, SHA))
 
-    def test_gate_waits_briefly_for_successful_run_result_artifact(self):
-        api, reconcile, _, _, _ = self.fixture()
-        api.pages.side_effect = None
-        api.pages.return_value = [{"filename": "gradle/libs.versions.toml"}]
-        missing = {"id": 44, "run_attempt": 1, "status": "completed", "conclusion": "failure",
-                   "run_conclusion": "success", "category": "evidence_unavailable", "authoritative_valid": False}
-        valid = {"id": 44, "run_attempt": 1, "status": "completed", "conclusion": "success",
-                 "authoritative_valid": True, "result": {"output_sha": SHA}}
-        reconcile.preparation_current.side_effect = [missing, valid, valid]
-        now = [0.0]
-        with patch.object(MODULE.time, "monotonic", side_effect=lambda: now[0]), \
-             patch.object(MODULE.time, "sleep", side_effect=lambda _delay: now.__setitem__(0, now[0] + 1)):
-            self.assertTrue(MODULE.require_prepared_head(api, 7, reconcile, 3, SHA))
-        self.assertEqual(3, reconcile.preparation_current.call_count)
-
-    def test_gate_never_accepts_permanently_missing_or_invalid_result_after_grace(self):
+    def test_gate_never_accepts_missing_or_invalid_result(self):
         api, reconcile, _, _, _ = self.fixture()
         api.pages.side_effect = None
         api.pages.return_value = [{"filename": "gradle/libs.versions.toml"}]
         invalid = {"id": 44, "run_attempt": 1, "status": "completed", "conclusion": "failure",
                    "run_conclusion": "success", "category": "evidence_unavailable", "authoritative_valid": False}
         reconcile.preparation_current.return_value = invalid
-        now = [0.0]
-        with patch.object(MODULE.time, "monotonic", side_effect=lambda: now[0]), \
-             patch.object(MODULE.time, "sleep", side_effect=lambda _delay: now.__setitem__(0, now[0] + 1)):
-            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 2, SHA))
-        self.assertEqual(2, reconcile.preparation_current.call_count)
-
-    def test_gate_caps_missing_evidence_grace_at_60_seconds_with_long_wait_budget(self):
-        api, reconcile, _, _, _ = self.fixture()
-        api.pages.side_effect = None
-        api.pages.return_value = [{"filename": "gradle/libs.versions.toml"}]
-        missing = {"id": 44, "run_attempt": 1, "status": "completed", "conclusion": "failure",
-                   "run_conclusion": "success", "category": "evidence_unavailable", "authoritative_valid": False}
-        now = [0.0]
-        with patch.object(MODULE.time, "monotonic", side_effect=lambda: now[0]), \
-             patch.object(MODULE.time, "sleep", side_effect=lambda delay: now.__setitem__(0, now[0] + delay)):
-            reconcile.preparation_current.return_value = missing
-            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 21000, SHA))
-            self.assertEqual(60, now[0])
-            self.assertEqual(3, reconcile.preparation_current.call_count)
-
-            reconcile.preparation_current.reset_mock()
-            valid = {"id": 44, "run_attempt": 1, "status": "completed", "conclusion": "success",
-                     "authoritative_valid": True, "result": {"output_sha": SHA}}
-            reconcile.preparation_current.side_effect = [missing, valid, valid]
-            now[0] = 0.0
-            self.assertTrue(MODULE.require_prepared_head(api, 7, reconcile, 21000, SHA))
-            self.assertEqual(30, now[0])
-            self.assertEqual(3, reconcile.preparation_current.call_count)
-
-    def test_gate_waits_for_single_operational_retry_but_not_build_failure(self):
-        api, reconcile, run, _, _ = self.fixture()
-        api.pages.side_effect = None
-        api.pages.return_value = [{"filename": "gradle/libs.versions.toml"}]
-        reconcile.preparation_snapshot.return_value = {"category": "operational_termination"}
-        good = dict(run, run_attempt=2, conclusion="success", authoritative_valid=True,
-                    result={"output_sha": SHA})
-        reconcile.preparation_current.side_effect = [run, good, good]
-        with patch.object(MODULE.time, "sleep") as sleep:
-            self.assertTrue(MODULE.require_prepared_head(api, 7, reconcile, 60, SHA))
-            sleep.assert_called_once()
-        reconcile.preparation_current.side_effect = None
-        reconcile.preparation_current.return_value = dict(run, run_attempt=2, authoritative_valid=True,
-                                                          result={"output_sha": SHA})
-        self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 60, SHA))
-        reconcile.preparation_current.return_value = run
-        reconcile.preparation_snapshot.return_value = {"category": "build_test_or_policy_failure"}
-        with patch.object(MODULE.time, "sleep") as sleep:
-            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 60, SHA))
-            sleep.assert_not_called()
+        self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, SHA))
+        self.assertEqual(1, reconcile.preparation_current.call_count)
 
     def test_gate_prints_explicit_manual_investigation_message_for_repeat_shutdown(self):
         api, reconcile, _, _, _ = self.fixture()
@@ -511,7 +449,7 @@ os.execv(git, [git, *args])
         reconcile.preparation_snapshot.return_value = {"category": "manual_investigation_required"}
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 0, SHA))
+            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, SHA))
         self.assertIn(MODULE.PREPARATION_GATE_FAILURE, output.getvalue())
         self.assertIn("did not meet the automatic recovery conditions", output.getvalue())
         self.assertIn("manual investigation is required", output.getvalue())
@@ -526,7 +464,7 @@ os.execv(git, [git, *args])
         reconcile.preparation_snapshot.return_value = {"category": "manual_investigation_required"}
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, 0, SHA))
+            self.assertFalse(MODULE.require_prepared_head(api, 7, reconcile, SHA))
         self.assertIn(MODULE.PREPARATION_GATE_FAILURE, output.getvalue())
 
         api, reconcile, _, _ = self.gate_refresh_fixture()
@@ -554,8 +492,12 @@ os.execv(git, [git, *args])
                           "steps": [{"name": "Verify dependency preparation result", "conclusion": "failure"}]})
         api.pages.side_effect = lambda path, key=None: ([copy.deepcopy(pr)] if path.startswith("pulls?") else
             copy.deepcopy(gate_jobs) if path.endswith("/jobs") else [])
-        api.download.return_value = f"::error::{MODULE.PREPARATION_GATE_FAILURE}".encode()
+        api.download.return_value = (
+            f"DEPENDENCY_PREPARATION_PENDING ci_run_id=99 ci_attempt=1 prep_run_id=44 prep_attempt=1 head={SHA}\n"
+            f"::error::{MODULE.PREPARATION_GATE_FAILURE}"
+        ).encode()
         reconcile = Mock(MAX_LOG=1000)
+        reconcile.resolve_pr.return_value = 7
         reconcile.CI_REQUIRED_JOBS = load("reconcile-ci-report").CI_REQUIRED_JOBS
         reconcile.RENDER.failed_steps.side_effect = lambda job: [step for step in job.get("steps", []) if step.get("conclusion") == "failure"]
         reconcile.preparation_mode.return_value = "write"
@@ -564,10 +506,99 @@ os.execv(git, [git, *args])
         reconcile.current.return_value = (copy.deepcopy(pr), copy.deepcopy(ci))
         return api, reconcile, pr, ci
 
+    def ci_run_source(self, *, run_id=99, head_sha=SHA, run_attempt=1):
+        return {
+            "id": run_id, "path": ".github/workflows/ci.yml", "event": "pull_request",
+            "status": "completed", "conclusion": "failure", "head_sha": head_sha,
+            "run_attempt": run_attempt, "head_branch": "dependabot/gradle/example",
+            "head_repository": {"full_name": "owner/repo"},
+        }
+
     def test_gate_refresh_reruns_only_solo_preparation_failure(self):
         api, reconcile, _, _ = self.gate_refresh_fixture()
         self.assertTrue(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
         api.post.assert_called_once_with("actions/jobs/5/rerun")
+
+    def test_preparation_first_event_is_recovered_by_the_later_ci_completion(self):
+        api, reconcile, pr, ci = self.gate_refresh_fixture()
+        ci["status"] = "in_progress"
+        reconcile.current.return_value = (copy.deepcopy(pr), copy.deepcopy(ci))
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
+        api.post.assert_not_called()
+
+        ci["status"] = "completed"
+        reconcile.current.return_value = (copy.deepcopy(pr), copy.deepcopy(ci))
+        source = self.ci_run_source()
+        api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
+        self.assertTrue(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_called_once_with("actions/jobs/5/rerun")
+
+    def test_ci_first_event_waits_for_a_recovered_authoritative_preparation_attempt(self):
+        api, reconcile, pr, _ = self.gate_refresh_fixture()
+        source = self.ci_run_source()
+        api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
+        reconcile.preparation_current.return_value = {
+            "id": 44, "run_attempt": 1, "authoritative_valid": False,
+        }
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_not_called()
+
+        prep_source = {
+            "id": 44, "path": f".github/workflows/{MODULE.WORKFLOW}", "event": "workflow_dispatch",
+            "status": "completed", "conclusion": "failure", "head_sha": SHA,
+            "head_branch": "dependabot/gradle/example", "head_repository": {"full_name": "owner/repo"},
+            "display_title": "Dependency preparation | mode=write | ref=dependabot/gradle/example",
+        }
+        api.get.side_effect = lambda path: copy.deepcopy(
+            source if path == "actions/runs/99" else prep_source if path == "actions/runs/44" else pr)
+        reconcile.preparation_current.return_value = {
+            "id": 45, "run_attempt": 2, "authoritative_valid": True,
+            "result": {"output_sha": SHA},
+        }
+        self.assertTrue(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
+        api.post.assert_called_once_with("actions/jobs/5/rerun")
+
+    def test_refresh_rejects_superseded_heads_out_of_order_runs_and_second_ci_attempts(self):
+        api, reconcile, pr, ci = self.gate_refresh_fixture()
+        source = self.ci_run_source(run_id=98)
+        api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/98" else pr)
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 98, reconcile))
+        api.post.assert_not_called()
+
+        source = self.ci_run_source(run_attempt=2)
+        ci["run_attempt"] = 2
+        api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
+        reconcile.current.return_value = (copy.deepcopy(pr), copy.deepcopy(ci))
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_not_called()
+
+        source = self.ci_run_source(head_sha="b" * 40)
+        ci["run_attempt"] = 1
+        api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_not_called()
+
+    def test_refresh_requires_the_durable_pending_marker(self):
+        api, reconcile, _, _ = self.gate_refresh_fixture()
+        api.download.return_value = f"::error::{MODULE.PREPARATION_GATE_FAILURE}".encode()
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
+        api.post.assert_not_called()
+
+    def test_scheduled_recovery_has_fixed_scan_and_retry_limits(self):
+        api = Mock(repository="owner/repo")
+        api.pages.return_value = [{
+            "id": run_id, "path": MODULE.CI_WORKFLOW, "event": "pull_request", "status": "completed",
+            "run_attempt": 1, "conclusion": "failure", "head_branch": f"dependabot/gradle/pkg{run_id}",
+            "head_sha": f"{run_id:040x}",
+        } for run_id in range(10)]
+        with patch.object(MODULE, "refresh_failed_ci_gate", return_value=True) as refresh:
+            recovered = MODULE.recover_pending_ci_gates(api, Mock())
+        self.assertEqual(MODULE.PENDING_GATE_RECOVERY_LIMIT, recovered)
+        self.assertEqual(MODULE.PENDING_GATE_RECOVERY_LIMIT, refresh.call_count)
+        api.pages.assert_called_once_with(
+            "actions/workflows/ci.yml/runs?event=pull_request&status=completed", "workflow_runs",
+            max_items=MODULE.PENDING_GATE_SCAN_LIMIT,
+        )
 
     def test_gate_refresh_preserves_other_failures_and_stale_head(self):
         api, reconcile, _, _ = self.gate_refresh_fixture()
@@ -622,7 +653,10 @@ os.execv(git, [git, *args])
         api, reconcile, pr, _ = self.gate_refresh_fixture()
         def change_head(_path, _limit):
             pr["head"]["sha"] = "b" * 40
-            return f"::error::{MODULE.PREPARATION_GATE_FAILURE}".encode()
+            return (
+                f"DEPENDENCY_PREPARATION_PENDING ci_run_id=99 ci_attempt=1 prep_run_id=44 prep_attempt=1 head={SHA}\n"
+                f"::error::{MODULE.PREPARATION_GATE_FAILURE}"
+            ).encode()
         api.download.side_effect = change_head
         self.assertFalse(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
         api.post.assert_not_called()
@@ -689,10 +723,17 @@ os.execv(git, [git, *args])
         self.assertNotIn("pull_request_target", flow.split("on:", 1)[1])
         ci = (root / ".github/workflows/ci.yml").read_text()
         timeout = int(re.search(r"ci-gate:\n    name: CI Gate\n    timeout-minutes: (\d+)", ci).group(1))
-        wait = int(re.search(r"--wait-seconds (\d+)", ci).group(1))
-        self.assertLess(wait, timeout * 60)
+        self.assertIn("--expected-head \"$EXPECTED_HEAD\"", ci)
+        self.assertNotIn("--wait-seconds", ci)
         self.assertLessEqual(timeout, 360)
         self.assertEqual(360, timeout)
+        reporter = (root / ".github/workflows/ci-report.yml").read_text()
+        self.assertIn("- cron: '*/15 * * * *'", reporter)
+        self.assertIn("github.event.action == 'completed'", reporter)
+        self.assertIn("github.event.workflow_run.path == '.github/workflows/ci.yml'", reporter)
+        self.assertIn("--recover-pending-gates", reporter)
+        self.assertIn("PENDING_GATE_SCAN_LIMIT = 100", (root / ".github/scripts/dependabot-preparation.py").read_text())
+        self.assertIn("PENDING_GATE_RECOVERY_LIMIT = 5", (root / ".github/scripts/dependabot-preparation.py").read_text())
         self.assertIn("-${{ steps.mode.outputs.graph }}-${{ matrix.lane }}", flow)
         self.assertIn("${{ inputs.mode == 'reference' && 'reference' || 'candidate' }}-linux", flow)
         self.assertIn("REQUESTED_MODE\" = reference", flow)
