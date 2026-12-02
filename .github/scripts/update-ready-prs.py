@@ -95,7 +95,10 @@ class Updater:
         reconcile = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(reconcile)
         client = reconcile.GitHub(token, self.repo)
-        return graph_approval_status(client, pr, reconcile)
+        try:
+            return graph_approval_status(client, pr, reconcile)
+        except reconcile.API_ERRORS:
+            return "evidence_unavailable"
 
     def has_master_ci(self, sha: str) -> bool:
         query = urlencode({"head_sha": sha, "per_page": 100})
