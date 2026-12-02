@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 
 def load(name):
@@ -558,14 +559,14 @@ os.execv(git, [git, *args])
         self.assertTrue(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
         api.post.assert_called_once_with("actions/jobs/5/rerun")
 
-    def test_refresh_rejects_superseded_heads_out_of_order_runs_and_second_ci_attempts(self):
+    def test_refresh_rejects_superseded_heads_runs_and_attempts(self):
         api, reconcile, pr, ci = self.gate_refresh_fixture()
         source = self.ci_run_source(run_id=98)
         api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/98" else pr)
         self.assertFalse(MODULE.refresh_failed_ci_gate(api, 98, reconcile))
         api.post.assert_not_called()
 
-        source = self.ci_run_source(run_attempt=2)
+        source = self.ci_run_source(run_attempt=1)
         ci["run_attempt"] = 2
         api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
         reconcile.current.return_value = (copy.deepcopy(pr), copy.deepcopy(ci))
@@ -576,6 +577,61 @@ os.execv(git, [git, *args])
         ci["run_attempt"] = 1
         api.get.side_effect = lambda path: copy.deepcopy(source if path == "actions/runs/99" else pr)
         self.assertFalse(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_not_called()
+
+    def retried_gate_fixture(self, *, preparation_finished):
+        api, reconcile, pr, ci = self.gate_refresh_fixture()
+        first_attempt_jobs = api.pages("actions/runs/99/attempts/1/jobs", "jobs")
+        gate = next(job for job in first_attempt_jobs if job["name"] == "CI Gate")
+        retried_gate = dict(gate, id=6, run_attempt=2, started_at="2026-12-02T05:10:00Z")
+        ci["run_attempt"] = 2
+        ci_source = self.ci_run_source(run_attempt=2)
+        prep_source = api.get("actions/runs/44")
+        api.get.side_effect = {
+            "actions/runs/44": prep_source, "actions/runs/99": ci_source, "pulls/7": pr,
+        }.__getitem__
+        endpoint_data = {
+            "actions/runs/99/attempts/2/jobs": [retried_gate],
+            "actions/runs/99/jobs?filter=all": [*first_attempt_jobs, retried_gate],
+            "actions/workflows/ci.yml/runs?event=pull_request&status=completed": [ci_source],
+        }
+
+        def pages(path, key=None, **options):
+            return copy.deepcopy(endpoint_data[path])
+
+        api.pages.side_effect = pages
+        api.download.return_value = (
+            f"DEPENDENCY_PREPARATION_PENDING ci_run_id=99 ci_attempt=2 prep_run_id=44 prep_attempt=1 head={SHA}\n"
+            f"::error::{MODULE.PREPARATION_GATE_FAILURE}"
+        ).encode()
+        actual = load("reconcile-ci-report")
+        reconcile.effective_jobs.side_effect = actual.effective_jobs
+        reconcile.timestamp.side_effect = actual.timestamp
+        reconcile.current.return_value = (pr, ci)
+        reconcile.preparation_current.return_value["updated_at"] = preparation_finished
+        return api, reconcile
+
+    def test_preparation_finishing_after_retried_gate_started_recovers_it(self):
+        for source_run in (44, 99):
+            with self.subTest(source_run=source_run):
+                api, reconcile = self.retried_gate_fixture(preparation_finished="2026-12-02T05:11:00Z")
+
+                self.assertTrue(MODULE.refresh_failed_ci_gate(api, source_run, reconcile))
+                api.post.assert_called_once_with("actions/jobs/6/rerun")
+
+    def test_failed_gate_rerun_waits_for_sweep_if_preparation_already_finished(self):
+        api, reconcile = self.retried_gate_fixture(preparation_finished="2026-12-02T05:09:00Z")
+
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 99, reconcile))
+        api.post.assert_not_called()
+        self.assertEqual(1, MODULE.recover_pending_ci_gates(api, reconcile))
+        api.post.assert_called_once_with("actions/jobs/6/rerun")
+
+    def test_retried_gate_rejects_pending_marker_from_a_different_attempt(self):
+        api, reconcile = self.retried_gate_fixture(preparation_finished="2026-12-02T05:11:00Z")
+        api.download.return_value = api.download.return_value.replace(b"ci_attempt=2", b"ci_attempt=1")
+
+        self.assertFalse(MODULE.refresh_failed_ci_gate(api, 44, reconcile))
         api.post.assert_not_called()
 
     def test_refresh_requires_the_durable_pending_marker(self):
@@ -599,6 +655,22 @@ os.execv(git, [git, *args])
             "actions/workflows/ci.yml/runs?event=pull_request&status=completed", "workflow_runs",
             max_items=MODULE.PENDING_GATE_SCAN_LIMIT,
         )
+
+    def test_scheduled_recovery_continues_after_candidate_api_error(self):
+        api = Mock(repository="owner/repo")
+        api.pages.return_value = [
+            self.ci_run_source(run_id=98, head_sha="b" * 40),
+            self.ci_run_source(run_id=99, run_attempt=2),
+        ]
+        reconcile = load("reconcile-ci-report")
+        unavailable = HTTPError("https://api.github.com/", 503, "Unavailable", None, None)
+        output = io.StringIO()
+        with patch.object(MODULE, "refresh_failed_ci_gate", side_effect=[unavailable, True]) as refresh:
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(1, MODULE.recover_pending_ci_gates(api, reconcile))
+
+        self.assertEqual([98, 99], [call.args[1] for call in refresh.call_args_list])
+        self.assertIn("run 98 (HTTPError)", output.getvalue())
 
     def test_gate_refresh_preserves_other_failures_and_stale_head(self):
         api, reconcile, _, _ = self.gate_refresh_fixture()

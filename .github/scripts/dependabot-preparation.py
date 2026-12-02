@@ -192,7 +192,7 @@ def recover(api, run_id: int, reconcile) -> bool:
     return True
 
 
-def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
+def refresh_failed_ci_gate(api, source_run_id: int, reconcile, *, scheduled: bool = False) -> bool:
     """Refresh a preparation-blocked verdict when either side of the wait completes."""
     source = api.get(f"actions/runs/{source_run_id}")
     source_path = source.get("path")
@@ -229,7 +229,8 @@ def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
         if preparation.get("authoritative_valid") and result.get("output_sha") != pr.get("head", {}).get("sha"):
             return None
         identity = (preparation["id"], preparation.get("run_attempt", 1),
-                    result.get("output_sha", pr.get("head", {}).get("sha")))
+                    result.get("output_sha", pr.get("head", {}).get("sha")),
+                    bool(preparation.get("authoritative_valid")))
         return pr, preparation, identity
 
     selected = current_preparation()
@@ -239,7 +240,7 @@ def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
     live_pr, ci = reconcile.current(api, number)
     if (live_pr.get("state") != "open" or live_pr.get("head", {}).get("sha") != pr["head"]["sha"] or not ci
             or ci.get("status") != "completed" or ci.get("conclusion") not in {"success", "failure"}
-            or ci.get("head_sha") != pr["head"]["sha"] or ci.get("run_attempt", 1) != 1):
+            or ci.get("head_sha") != pr["head"]["sha"]):
         return False
     if ci_event and (ci.get("id"), ci.get("run_attempt", 1)) != (
             source.get("id"), source.get("run_attempt", 1)):
@@ -259,7 +260,7 @@ def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
                        for job in jobs)):
             return None
         gate = gates[0]
-        if gate.get("conclusion") not in {"success", "failure"}:
+        if gate.get("conclusion") != run["conclusion"]:
             return None
         if gate.get("conclusion") == "failure":
             failed_steps = reconcile.RENDER.failed_steps(gate)
@@ -283,16 +284,24 @@ def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
                 if PREPARATION_GATE_FAILURE not in "\n".join(lines) or not pending_marker:
                     return None
                 if (int(pending_marker.group(1)), int(pending_marker.group(2)), pending_marker.group(5)) != (
-                        int(run["id"]), int(run.get("run_attempt", 1)), pr["head"]["sha"]):
+                        int(run["id"]), int(gate.get("run_attempt", run["run_attempt"])), pr["head"]["sha"]):
                     return None
         return gate, result_marker, pending_marker
 
     initial_gate = gate_state(ci, read_log=True)
     if not initial_gate:
         return False
-    gate, result_line, _ = initial_gate
-    if ci.get("conclusion") == "failure" and not preparation.get("authoritative_valid"):
-        return False
+    gate, result_line, pending_marker = initial_gate
+    if ci.get("conclusion") == "failure":
+        if not preparation.get("authoritative_valid"):
+            return False
+        if ci_event and not scheduled and int(pending_marker.group(2)) > 1:
+            # Avoid a loop when the Gate reruns but still cannot read available preparation.
+            # The sweep can retry transient evidence failures at its scheduled interval.
+            preparation_finished = reconcile.timestamp(preparation.get("updated_at"))
+            gate_started = reconcile.timestamp(gate.get("started_at"))
+            if not preparation_finished or not gate_started or preparation_finished <= gate_started:
+                return False
     result_match = re.fullmatch(
         r"DEPENDENCY_PREPARATION_RESULT run_id=(\d+) attempt=(\d+) head=([0-9a-f]{40})", result_line or "")
     same_generation = bool(preparation.get("authoritative_valid") and result_match
@@ -309,7 +318,7 @@ def refresh_failed_ci_gate(api, source_run_id: int, reconcile) -> bool:
     if not selected or selected[2] != selected_identity:
         return False
     live_pr, latest = reconcile.current(api, number)
-    if (live_pr.get("head", {}).get("sha") != pr["head"]["sha"] or not latest
+    if (live_pr.get("state") != "open" or live_pr.get("head", {}).get("sha") != pr["head"]["sha"] or not latest
             or (latest.get("id"), latest.get("run_attempt")) != (ci.get("id"), ci.get("run_attempt"))
             or latest.get("status") != "completed" or latest.get("conclusion") != ci.get("conclusion")):
         return False
@@ -329,7 +338,7 @@ def recover_pending_ci_gates(api, reconcile) -> int:
     seen_heads = set()
     for run in runs:
         if (run.get("path") != CI_WORKFLOW or run.get("event") != "pull_request"
-                or run.get("status") != "completed" or run.get("run_attempt", 1) != 1
+                or run.get("status") != "completed"
                 or run.get("conclusion") not in {"success", "failure"}
                 or not run.get("head_branch", "").startswith("dependabot/")
                 or not re.fullmatch(r"[0-9a-f]{40}", run.get("head_sha", ""))):
@@ -339,7 +348,12 @@ def recover_pending_ci_gates(api, reconcile) -> int:
             continue
         seen_heads.add(head_identity)
         scanned += 1
-        if refresh_failed_ci_gate(api, run["id"], reconcile):
+        try:
+            refreshed = refresh_failed_ci_gate(api, run["id"], reconcile, scheduled=True)
+        except reconcile.API_ERRORS as error:
+            print(f"::warning::Could not refresh CI Gate for run {run['id']} ({type(error).__name__}).")
+            continue
+        if refreshed:
             recovered += 1
             if recovered >= PENDING_GATE_RECOVERY_LIMIT:
                 break
