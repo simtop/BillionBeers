@@ -59,14 +59,14 @@ class FakePager<Value : Any, E : Any>(dataFlow: Flow<List<Value>>? = null) : Pag
 }
 
 /**
- * The catalog [create] hands out a single [pager] backed by [repository]'s beers flow (drive it
+ * The catalog [create] hands out a single [pager] backed by [repository]'s catalog flow (drive it
  * with [FakeBeersRepository.setBeers] + [FakePager.setPagingState]). Each search [create] mints a
  * *fresh* pager with its own data source, recorded in [searchPagers]/[createdQueries], so a test
  * can drive different terms independently and prove a stale one can't overwrite a newer one.
  */
 class FakeBeersPagerFactory(repository: FakeBeersRepository) : BeersPagerFactory {
 
-  val pager: FakePager<Beer, FetchBeersError> = FakePager(repository.observeBeers())
+  val pager: FakePager<Beer, FetchBeersError> = FakePager(repository.observeCatalogBeers())
 
   /** Every query a search pager was created for, in order. */
   val createdQueries = mutableListOf<BeersQuery>()

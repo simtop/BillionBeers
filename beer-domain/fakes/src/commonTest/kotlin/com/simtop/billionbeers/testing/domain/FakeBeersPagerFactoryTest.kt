@@ -31,6 +31,22 @@ class FakeBeersPagerFactoryTest {
   }
 
   @Test
+  fun `catalog pager excludes beers cached only for detail`() = runTest {
+    val catalogBeer = fakeBeerModel.copy(id = "catalog")
+    val detailBeer = fakeBeerModel.copy(id = "detail")
+    val repository = FakeBeersRepository(listOf(catalogBeer))
+    val factory = FakeBeersPagerFactory(repository)
+
+    repository.cacheBeersForDetail(listOf(detailBeer))
+
+    factory.create().data.test {
+      assertEquals(listOf(catalogBeer), awaitItem())
+      cancelAndIgnoreRemainingEvents()
+    }
+    assertEquals(detailBeer, repository.getBeerById(detailBeer.id))
+  }
+
+  @Test
   fun `query pager data does not leak between instances`() = runTest {
     val factory = FakeBeersPagerFactory(FakeBeersRepository())
     val first = factory.create(BeersQuery(search = "ipa")) as FakePager<Beer, FetchBeersError>
