@@ -255,7 +255,9 @@ public class CheckDependencyLinkage {
             if (before == null && after == null && changedConsumer && !oldTypes.get(file.getName()).contains(type))
                 finding(caller, type, "updated consumer introduces an unresolved class reference");
             if (before != null && after != null) {
-                if (before.isInterface() != after.isInterface()) finding(caller, type, "class/interface kind changed");
+                // Updated artifacts use the matching candidate type; unchanged consumers can still break.
+                if (!changedConsumer && before.isInterface() != after.isInterface())
+                    finding(caller, type, "class/interface kind changed");
                 if (Modifier.isPublic(before.getModifiers()) && !Modifier.isPublic(after.getModifiers())
                         && !packageName(type).equals(packageName(file.getName())))
                     finding(caller, type, "class is no longer public");
