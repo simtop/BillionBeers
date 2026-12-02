@@ -38,6 +38,35 @@ class KmpLibraryFunctionalTest {
   }
 
   @Test
+  fun `KMP Android convention configures the catalog compile SDK minor version`() {
+    writeKmpFixture()
+    writeBuildFile(
+      testProjectDir.resolve("build.gradle.kts").toFile().readText() +
+        """
+
+        tasks.register("assertKmpCompileSdkMinor") {
+          doLast {
+            val kotlin =
+              project.extensions.getByType<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension>()
+            val android =
+              kotlin.targets.getByName("android") as
+                com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
+            android.compileSdk {
+              check(version?.apiLevel == 37)
+              check(version?.minorApiLevel == 1)
+            }
+            println("KMP_COMPILE_SDK_MINOR_OK")
+          }
+        }
+        """.trimIndent(),
+    )
+
+    val result = runner().withArguments("assertKmpCompileSdkMinor", "--stacktrace").build()
+
+    assertTrue(result.output.contains("KMP_COMPILE_SDK_MINOR_OK"), result.output)
+  }
+
+  @Test
   fun `KMP fixture compiles common and JVM tests`() {
     writeKmpFixture()
 

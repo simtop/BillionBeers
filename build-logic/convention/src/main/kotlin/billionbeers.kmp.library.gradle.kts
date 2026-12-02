@@ -29,6 +29,9 @@ afterEvaluate {
 apply(plugin = "billionbeers.jacoco")
 
 val libs = billionBeersCatalog()
+val compileSdkVersion = libs.billionBeersVersion("compileSdk").toInt()
+val compileSdkMinorVersion = libs.billionBeersVersion("compileSdkMinor").toInt()
+
 val namespaceSuffix =
   (project.path.split(':').filter(String::isNotEmpty).ifEmpty { listOf(project.name) })
     .joinToString(".") { segment ->
@@ -56,7 +59,11 @@ kotlin {
   android {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_23)
     namespace = "com.simtop.billionbeers.kmp.$namespaceSuffix"
-    compileSdk = 37
+    compileSdk {
+      version = release(compileSdkVersion) {
+        minorApiLevel = compileSdkMinorVersion
+      }
+    }
     minSdk = 28
     withHostTest {}
   }

@@ -63,8 +63,8 @@ class DevTools {
   }
 }
 
-// A page navigation may cancel a paused fetch before Chrome handles fulfillRequest. Only treat
-// the resulting stale interception as expected when Network confirms cancellation of that request.
+// Navigation can cancel a fetch before or after Fetch.requestPaused. Keep short-lived cancellation
+// IDs so a stale interception is ignored only when Network confirms this exact request was canceled.
 class FetchInterceptor {
   constructor(devtools, { fixtureResponse, onRequest, onError, cancellationWaitMs = 1000 }) {
     this.devtools = devtools;
@@ -73,12 +73,15 @@ class FetchInterceptor {
     this.onError = onError;
     this.cancellationWaitMs = cancellationWaitMs;
     this.requests = new Map();
+    this.recentlyCanceledRequests = new Map();
     this.pending = new Set();
     devtools.on('Network.loadingFailed', event => {
       const state = this.requests.get(event.requestId);
       if (state && event.canceled === true) {
         state.canceled = true;
         state.notify?.();
+      } else if (event.canceled === true && event.requestId) {
+        this.rememberCanceledRequest(event.requestId);
       }
     });
     devtools.on('Fetch.requestPaused', event => this.start(event));
@@ -86,7 +89,14 @@ class FetchInterceptor {
 
   start(event) {
     const state = { canceled: false, notify: null };
-    if (event.networkId) this.requests.set(event.networkId, state);
+    if (event.networkId) {
+      const canceledAt = this.recentlyCanceledRequests.get(event.networkId);
+      if (canceledAt !== undefined) {
+        this.recentlyCanceledRequests.delete(event.networkId);
+        state.canceled = Date.now() - canceledAt <= this.cancellationWaitMs;
+      }
+      this.requests.set(event.networkId, state);
+    }
     const work = this.handle(event, state).catch(error => {
       this.onError(`intercept ${event.request.url}: ${error.message}`);
     });
@@ -97,6 +107,17 @@ class FetchInterceptor {
         this.requests.delete(event.networkId);
       }
     });
+  }
+
+  rememberCanceledRequest(requestId) {
+    const now = Date.now();
+    for (const [id, canceledAt] of this.recentlyCanceledRequests) {
+      if (now - canceledAt > this.cancellationWaitMs) this.recentlyCanceledRequests.delete(id);
+    }
+    if (this.recentlyCanceledRequests.size >= 1024) {
+      this.recentlyCanceledRequests.delete(this.recentlyCanceledRequests.keys().next().value);
+    }
+    this.recentlyCanceledRequests.set(requestId, now);
   }
 
   async handle(event, state) {

@@ -63,18 +63,27 @@ function interception() {
 test('canceled intercepted requests tolerate a stale interception, in either event order', async () => {
   for (const cancelFirst of [true, false]) {
     const fixture = interception();
+    if (cancelFirst) fixture.canceled();
     fixture.pause();
     await Promise.resolve();
-    if (cancelFirst) fixture.canceled();
-    fixture.reject();
     if (!cancelFirst) {
-      await Promise.resolve();
       fixture.canceled();
     }
+    fixture.reject();
     await fixture.interceptor.drain();
     assert.deepEqual(fixture.errors, []);
     assert.deepEqual(fixture.requests, ['https://brewbuddy.dev/beers']);
   }
+});
+
+test('a cancellation for another request does not silence a stale interception', async () => {
+  const fixture = interception();
+  fixture.canceled('another-request');
+  fixture.pause();
+  await Promise.resolve();
+  fixture.reject();
+  await fixture.interceptor.drain();
+  assert.match(fixture.errors[0], /Invalid InterceptionId/);
 });
 
 test('a stale interception without matching cancellation remains a failure', async () => {
