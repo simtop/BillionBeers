@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import re
-import subprocess
 import tempfile
 import unittest
 
@@ -33,8 +32,6 @@ class NativeCacheTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
         (self.root / "Source.kt").write_text("class Beer\n")
-        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        subprocess.run(["git", "add", *self.inputs, "Source.kt"], cwd=self.root, check=True)
         self.environment = {"GITHUB_RUN_ID": "123", "RUNNER_OS": "macOS", "RUNNER_ARCH": "ARM64",
                             "ImageOS": "macos14", "ImageVersion": "20261026.1", "RUNNER_TEMP": str(self.root / "temp")}
 
@@ -50,7 +47,7 @@ class NativeCacheTest(unittest.TestCase):
         xcode = MODULE.cache_identity(self.root, self.environment, "Xcode 16.3", self.root)
         self.assertNotEqual(first["key"], xcode["key"])
 
-    def test_build_and_cache_driver_inputs_invalidate_but_tracked_source_edits_do_not(self):
+    def test_build_configuration_and_unrelated_catalog_edits_keep_the_key(self):
         first = self.identity()["key"]
         (self.root / "Source.kt").write_text("class ChangedBeer\n")
         self.assertEqual(first, self.identity()["key"])
@@ -58,11 +55,16 @@ class NativeCacheTest(unittest.TestCase):
             with self.subTest(name=name):
                 path = self.root / name
                 path.write_text(content + "\n# changed\n")
-                self.assertNotEqual(first, self.identity()["key"])
+                self.assertEqual(first, self.identity()["key"])
                 path.write_text(content)
+
+    def test_kotlin_compiler_version_invalidates_the_key_and_component_path(self):
+        first = self.identity()
         catalog = self.root / "gradle/libs.versions.toml"
         catalog.write_text(self.inputs["gradle/libs.versions.toml"].replace("2.4.21", "2.4.22"))
-        self.assertIn("kotlin-native-prebuilt-macos-aarch64-2.4.22", self.identity()["components"])
+        updated = self.identity()
+        self.assertNotEqual(first["key"], updated["key"])
+        self.assertIn("kotlin-native-prebuilt-macos-aarch64-2.4.22", updated["components"])
 
     def test_round_trip_preserves_components_and_symlinks_without_copying_any_locks(self):
         record = self.identity()

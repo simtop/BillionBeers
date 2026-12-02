@@ -12,6 +12,9 @@ import shutil
 import subprocess
 
 
+CACHE_FORMAT = "native-components-v2"
+
+
 def cache_identity(root: Path, environment: dict, xcode_version: str, home: Path) -> dict:
     architecture = environment.get("RUNNER_ARCH")
     host = {"ARM64": "aarch64", "X64": "x86_64"}.get(architecture)
@@ -23,20 +26,21 @@ def cache_identity(root: Path, environment: dict, xcode_version: str, home: Path
     version = re.search(r'^org-jetbrains-kotlin\s*=\s*"([0-9A-Za-z.+_-]+)"\s*$', catalog, re.MULTILINE)
     if not version:
         raise ValueError("cannot identify the Kotlin compiler version")
-    files = subprocess.check_output([
-        "git", "ls-files", "-z", "--", "*.gradle.kts", "gradle.properties",
-        "gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties",
-        "build-logic/**/*.kt", "Makefile", "scripts/ios-framework-build.sh",
-        ".github/workflows/ci.yml", ".github/scripts/native-cache.py",
-    ], cwd=root).decode().split("\0")
-    digest = hashlib.sha256()
-    for value in (architecture, environment["ImageOS"], environment["ImageVersion"], xcode_version):
-        digest.update(value.encode() + b"\0")
-    for relative in sorted(path for path in files if path):
-        path = root / relative
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("cache inputs must be tracked regular files")
-        digest.update(relative.encode() + b"\0" + path.read_bytes() + b"\0")
+    components = ["dependencies", f"kotlin-native-prebuilt-macos-{host}-{version[1]}"]
+    # This cache stores downloaded Kotlin/Native components, not Gradle build outputs.
+    # Keep project scripts and unrelated catalog versions out of its identity.
+    identity = (
+        CACHE_FORMAT,
+        environment["RUNNER_OS"],
+        architecture,
+        host,
+        environment["ImageOS"],
+        environment["ImageVersion"],
+        xcode_version.strip(),
+        version[1],
+        *components,
+    )
+    digest = hashlib.sha256("\0".join(identity).encode()).hexdigest()
     directory = home / ".konan"
     if "\n" in str(directory) or "\r" in str(directory):
         raise ValueError("invalid compiler cache directory")
@@ -44,8 +48,7 @@ def cache_identity(root: Path, environment: dict, xcode_version: str, home: Path
     if not temporary.is_absolute() or "\n" in str(temporary) or "\r" in str(temporary):
         raise ValueError("an absolute runner temporary directory is required")
     staging = temporary / "native-cache-components"
-    components = ["dependencies", f"kotlin-native-prebuilt-macos-{host}-{version[1]}"]
-    return {"key": f"native-components-v1-{architecture}-{digest.hexdigest()}",
+    return {"key": f"{CACHE_FORMAT}-{architecture}-{digest}",
             "paths": "\n".join(str(staging / name) for name in components),
             "kotlin_version": version[1], "components": components,
             "konan_root": directory, "staging_root": staging}
@@ -81,7 +84,7 @@ def main():
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"key={record['key']}\n")
         output.write(f"paths<<NATIVE_COMPONENT_PATHS\n{record['paths']}\nNATIVE_COMPONENT_PATHS\n")
-    print(f"Kotlin/Native {record['kotlin_version']} components keyed by toolchain and build configuration.")
+    print(f"Kotlin/Native {record['kotlin_version']} components keyed by compiler and host toolchain.")
 
 
 if __name__ == "__main__":
