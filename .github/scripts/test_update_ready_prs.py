@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).with_name("update-ready-prs.py")
 spec = importlib.util.spec_from_file_location("update_ready_prs", SCRIPT)
@@ -57,6 +57,9 @@ class UpdateTests(unittest.TestCase):
         self.active = False
         self.reads = []
         self.updater = MODULE.Updater(REPO, "master", self.worker)
+        graph_patch = patch.object(self.updater, "graph_approval_status", return_value=None)
+        graph_patch.start()
+        self.addCleanup(graph_patch.stop)
         self.api_patch = patch.object(MODULE, "api", side_effect=self.api)
         self.api_patch.start()
         self.addCleanup(self.api_patch.stop)
@@ -120,6 +123,32 @@ class UpdateTests(unittest.TestCase):
         self.updater.update(self.pr)
         self.assertEqual(self.head, self.remote_head())
         self.assertIn("still active", self.updater.messages[-1])
+
+    def test_pending_graph_approval_defers_base_update(self):
+        with patch.object(self.updater, "graph_approval_status", return_value="coordinate_change"):
+            self.updater.update(copy.deepcopy(self.pr))
+        self.assertEqual(self.head, self.remote_head())
+        self.assertIn("graph approval is pending", self.updater.messages[-1])
+
+    def test_only_a_current_failed_coordinate_review_blocks_base_update(self):
+        api_client = object()
+        pr = {"user": {"login": "dependabot[bot]"}, "head": {"sha": "a" * 40}}
+        reconcile = Mock()
+        reconcile.preparation_current.return_value = {
+            "head_sha": "a" * 40, "status": "completed", "conclusion": "failure",
+        }
+        reconcile.preparation_snapshot.return_value = {"category": "coordinate_change"}
+        self.assertEqual("coordinate_change", MODULE.graph_approval_status(api_client, pr, reconcile))
+
+        reconcile.preparation_current.return_value["head_sha"] = "b" * 40
+        self.assertIsNone(MODULE.graph_approval_status(api_client, pr, reconcile))
+        reconcile.preparation_current.return_value = {
+            "head_sha": "a" * 40, "status": "completed", "conclusion": "failure",
+        }
+        reconcile.preparation_snapshot.return_value = {"category": "build_test_or_policy_failure"}
+        self.assertIsNone(MODULE.graph_approval_status(api_client, pr, reconcile))
+        reconcile.preparation_snapshot.return_value = {"category": "evidence_unavailable"}
+        self.assertEqual("evidence_unavailable", MODULE.graph_approval_status(api_client, pr, reconcile))
 
     def test_dry_run_does_not_push(self):
         self.updater.dry_run = True
