@@ -20,9 +20,9 @@ SPEC.loader.exec_module(MODULE)
 
 
 class DependencyApiTest(unittest.TestCase):
-    def test_full_api_report_has_no_library_or_missing_class_exclusions(self) -> None:
+    def test_api_report_ignores_hidden_platform_types_but_keeps_all_api_diffs(self) -> None:
         options = MODULE.japicmp_options()
-        self.assertNotIn("--ignore-missing-classes", options)
+        self.assertIn("--ignore-missing-classes", options)
         self.assertNotIn("--exclude", options)
         self.assertNotIn("--error-on-binary-incompatibility", options)
 

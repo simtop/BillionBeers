@@ -224,6 +224,38 @@ class LinkageTest(unittest.TestCase):
         self.assertEqual(1, result.returncode, report)
         self.assertIn("superclass became final", report)
 
+    def test_updated_dependency_callers_can_use_changed_kind_in_the_candidate_graph(self):
+        old_api = self.compile("old-api", {"lib/Api.java": "package lib; public class Api {}"})
+        new_api = self.compile("new-api", {"lib/Api.java": "package lib; public interface Api {}"})
+        old_library = self.compile("old-library", {
+            "lib/Library.java": "package lib; public class Library { public Api api() { return null; } }",
+        }, [old_api])
+        new_library = self.compile("new-library", {
+            "lib/Library.java": "package lib; public class Library { public Api api() { return null; } }",
+        }, [new_api])
+        project = self.compile("project", {"app/Client.java": "package app; public class Client {}"})
+        manifest = self.root / "inputs.tsv"
+        rows = [
+            ("old", "lib:api:1", old_api), ("old", "lib:library:1", old_library),
+            ("new", "lib:api:2", new_api), ("new", "lib:library:2", new_library),
+            ("changed", "lib:api:1", old_api), ("changed", "lib:api:2", new_api),
+            ("changed", "lib:library:1", old_library), ("changed", "lib:library:2", new_library),
+            ("project", ":app", project),
+        ]
+        manifest.write_text("".join(f"{kind}\t{label}\t{path}\n" for kind, label, path in rows))
+        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
+                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")],
+                                capture_output=True, text=True)
+        report = (self.root / "risks.tsv").read_text()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr + report)
+        self.assertNotIn("class/interface kind changed", report)
+
+    def test_class_kind_change_still_blocks_an_unchanged_project_consumer(self):
+        result, report = self.fixture("public class Api {}", "public interface Api {}",
+            {"app/Client.java": "package app; public class Client { lib.Api api; }"})
+        self.assertEqual(1, result.returncode, report)
+        self.assertIn("class/interface kind changed", report)
+
     def test_deleted_class_only_in_descriptor_blocks(self):
         old = self.compile("old", {"lib/Gone.java": "package lib; public class Gone {}"})
         consumer = self.compile("consumer", {"app/Client.java": "package app; public class Client { lib.Gone field; }"}, [old])

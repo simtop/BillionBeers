@@ -6,6 +6,7 @@ apply(plugin = "billionbeers.kotlin.options")
 val libs = billionBeersCatalog()
 
 val PROJECT_COMPILE_SDK = libs.billionBeersVersion("compileSdk").toInt()
+val PROJECT_COMPILE_SDK_MINOR = libs.billionBeersVersion("compileSdkMinor").toInt()
 val PROJECT_MIN_SDK = libs.billionBeersVersion("minSdk").toInt()
 
 // One block, not four. `com.android.base` is applied by every AGP plugin (application, library,
@@ -14,7 +15,11 @@ val PROJECT_MIN_SDK = libs.billionBeersVersion("minSdk").toInt()
 // shared body lives in AndroidCommon.kt.
 pluginManager.withPlugin("com.android.base") {
   extensions.configure<CommonExtension> {
-    configureBillionBeersAndroid(PROJECT_COMPILE_SDK, PROJECT_MIN_SDK)
+    configureBillionBeersAndroid(
+      PROJECT_COMPILE_SDK,
+      PROJECT_COMPILE_SDK_MINOR,
+      PROJECT_MIN_SDK,
+    )
   }
 }
 
