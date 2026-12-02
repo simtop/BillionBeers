@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 SCRIPT = Path(__file__).with_name("update-ready-prs.py")
 spec = importlib.util.spec_from_file_location("update_ready_prs", SCRIPT)
@@ -149,6 +150,34 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(MODULE.graph_approval_status(api_client, pr, reconcile))
         reconcile.preparation_snapshot.return_value = {"category": "evidence_unavailable"}
         self.assertEqual("evidence_unavailable", MODULE.graph_approval_status(api_client, pr, reconcile))
+
+    def test_preparation_api_error_defers_only_the_affected_pr(self):
+        self.pr["user"] = {"login": "dependabot[bot]"}
+        git(self.author, "push", "origin", f"{self.head}:refs/heads/second")
+        second = copy.deepcopy(self.pr)
+        second.update(number=8, user={"login": "contributor"})
+        second["head"]["ref"] = "second"
+
+        def api_with_two_prs(endpoint, *, paginate=False):
+            if "/pulls?" in endpoint:
+                return [[self.pr, second]]
+            if endpoint.endswith("/pulls/8"):
+                return second
+            return self.api(endpoint, paginate=paginate)
+
+        real_graph_status = MODULE.Updater.graph_approval_status.__get__(self.updater)
+        unavailable = HTTPError("https://api.github.com/", 503, "Unavailable", None, None)
+        with patch.object(MODULE, "api", side_effect=api_with_two_prs), patch.object(
+            self.updater, "graph_approval_status", side_effect=real_graph_status
+        ), patch.object(MODULE, "graph_approval_status", side_effect=unavailable), patch.dict(
+            MODULE.os.environ, {"GH_TOKEN": "test-token"}
+        ):
+            self.assertEqual(0, self.updater.run())
+
+        self.assertEqual(self.head, self.remote_head())
+        self.assertNotEqual(self.head, git(self.remote, "rev-parse", "refs/heads/second"))
+        self.assertIn("PR #7: dependency preparation evidence is unavailable", self.updater.messages[0])
+        self.assertIn("PR #8: base merged", self.updater.messages[1])
 
     def test_dry_run_does_not_push(self):
         self.updater.dry_run = True
