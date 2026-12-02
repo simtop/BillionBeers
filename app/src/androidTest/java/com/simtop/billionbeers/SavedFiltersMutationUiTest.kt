@@ -27,6 +27,7 @@ import com.simtop.billionbeers.testing.android.withFailureScreenshot
 import com.simtop.billionbeers.testing.domain.FakeBeersPagerFactory
 import com.simtop.billionbeers.testing.domain.fakeBeerModel
 import com.simtop.billionbeers.utils.detailScreen
+import com.simtop.billionbeers.utils.homeScreen
 import com.simtop.billionbeers.utils.useWithFailureScreenshot
 import com.simtop.feature.beersearch.SEARCH_FIELD_TAG
 import com.simtop.feature.beerslist.R as CatalogR
@@ -106,11 +107,14 @@ class SavedFiltersMutationUiTest {
         name = "Filtered IPA",
         description = "Beer from the saved IPA filter",
       )
-    runBlocking {
-      FakeBeersRepositoryModule.fakeBeersRepository.cacheBeersForDetail(listOf(result))
-    }
+    val catalogBeer = fakeBeerModel.copy(id = "catalog-lager", name = "Catalog Lager")
+    val repository = FakeBeersRepositoryModule.fakeBeersRepository
+    repository.setBeers(listOf(catalogBeer))
+    runBlocking { repository.cacheBeersForDetail(listOf(result)) }
 
     ActivityScenario.launch(MainActivity::class.java).useWithFailureScreenshot {
+      composeTestRule.homeScreen { waitUntilNodeWithTextIsDisplayed(catalogBeer.name) }
+      composeTestRule.onNodeWithText(result.name).assertDoesNotExist()
       openSavedFilters()
       composeTestRule.onNodeWithText(preset.name).performClick()
 
@@ -120,7 +124,9 @@ class SavedFiltersMutationUiTest {
       composeTestRule.runOnIdle {
         fakePagerFactory.searchPagers.last().setData(listOf(result))
       }
-      composeTestRule.onNodeWithText(result.name).assertIsDisplayed().performClick()
+      val resultRow = composeTestRule.onNodeWithText(result.name).assertIsDisplayed()
+      composeTestRule.onNodeWithText(catalogBeer.name).assertDoesNotExist()
+      resultRow.performClick()
 
       composeTestRule.detailScreen {
         waitUntilNodeWithTextIsDisplayed(result.description)
@@ -129,6 +135,7 @@ class SavedFiltersMutationUiTest {
 
       composeTestRule.onNodeWithText(preset.name).assertIsDisplayed()
       composeTestRule.onNodeWithText(result.name).assertIsDisplayed()
+      composeTestRule.onNodeWithText(catalogBeer.name).assertDoesNotExist()
     }
   }
 

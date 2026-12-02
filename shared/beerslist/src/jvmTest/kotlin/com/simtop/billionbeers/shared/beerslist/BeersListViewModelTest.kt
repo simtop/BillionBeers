@@ -96,6 +96,7 @@ class BeersListViewModelTest {
     runTest(testDispatcher) {
       var subscriptions = 0
       val beer = Beer.empty.copy(id = "recovered", name = "Recovered")
+      fakeBeersRepository.setBeers(listOf(beer))
       fakeBeersRepository.setBeersObservationFlow(
         flow {
           if (subscriptions++ == 0) error("database unavailable")
