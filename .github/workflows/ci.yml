@@ -1419,7 +1419,7 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: >-
           python3 .github/scripts/dependabot-preparation.py --require-prepared-head "$PR_NUMBER"
-          --expected-head "$EXPECTED_HEAD" --wait-seconds 21000
+          --expected-head "$EXPECTED_HEAD"
 
       # Inline proof production so its implementation is bound by the workflow blob recorded
       # below. The master selector requires that blob to match current master before trusting it.
