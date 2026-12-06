@@ -38,6 +38,47 @@ class KmpLibraryFunctionalTest {
   }
 
   @Test
+  fun `KMP unused dependency check is registered only for the selected module`() {
+    writeKmpFixture()
+    writeBuildFile(
+      testProjectDir.resolve("build.gradle.kts").toFile().readText() +
+        """
+
+        tasks.register("assertUnusedDependencyOptIn") {
+          doLast {
+            check(tasks.findByName("detectUnusedDependencies") == null) {
+              "Unused dependency check must remain opt-in"
+            }
+            println("UNUSED_DEPENDENCY_OPT_IN_DEFAULT_OK")
+          }
+        }
+        """.trimIndent(),
+    )
+
+    val defaultResult =
+      runner().withArguments("assertUnusedDependencyOptIn", "--stacktrace").build()
+    assertTrue(
+      defaultResult.output.contains("UNUSED_DEPENDENCY_OPT_IN_DEFAULT_OK"),
+      defaultResult.output,
+    )
+
+    val selectedResult =
+      runner()
+        .withArguments("-PcheckUnusedDependencies=:", "detectUnusedDependencies", "--stacktrace")
+        .build()
+
+    assertTrue(
+      selectedResult.task(":detectUnusedDependencies")?.outcome == TaskOutcome.SUCCESS,
+      selectedResult.output,
+    )
+    assertTrue(selectedResult.output.contains("Dependency import check for :"), selectedResult.output)
+    assertTrue(
+      Regex("Assessed [1-9]\\d* direct external dependencies").containsMatchIn(selectedResult.output),
+      selectedResult.output,
+    )
+  }
+
+  @Test
   fun `KMP Android convention configures the catalog compile SDK minor version`() {
     writeKmpFixture()
     writeBuildFile(

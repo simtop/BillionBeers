@@ -112,11 +112,18 @@ abstract class DetectUnusedDependenciesTask : DefaultTask() {
 
 class UnusedDependenciesPlugin : Plugin<Project> {
   override fun apply(project: Project) {
-    listOf("com.android.application", "com.android.library", "com.android.dynamic-feature")
+    listOf(
+        "com.android.application",
+        "com.android.library",
+        "com.android.dynamic-feature",
+        "org.jetbrains.kotlin.multiplatform",
+      )
       .forEach { pluginId -> project.plugins.withId(pluginId) { registerTask(project) } }
   }
 
   private fun registerTask(project: Project) {
+    if ("detectUnusedDependencies" in project.tasks.names) return
+
     project.tasks.register("detectUnusedDependencies", DetectUnusedDependenciesTask::class.java) {
       group = "verification"
       description = "Finds direct external compile dependencies without matching source imports"
