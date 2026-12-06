@@ -111,6 +111,7 @@ androidxActivityCompose = { group = "androidx.activity", name = "activity-compos
 androidx-foundation-android = { group = "androidx.compose.foundation", name = "foundation-android" }
 androidx-runtime-retain = { group = "androidx.compose.runtime", name = "runtime-retain" }
 androidx-material3-android = { group = "androidx.compose.material3", name = "material3-android" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-tooling-preview-android = { group = "androidx.compose.ui", name = "ui-tooling-preview-android" }
 androidx-runtime-livedata = { group = "androidx.compose.runtime", name = "runtime-livedata" }
 androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime-android" }
