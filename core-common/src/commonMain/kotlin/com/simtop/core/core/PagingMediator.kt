@@ -261,11 +261,14 @@ class PagingMediator<Key : Any, Value : Any, E : Any>(
     isFirstPage: Boolean,
     storeAsFirstPage: Boolean = isFirstPage,
   ) {
+    val previousState = _pagingState.value
+    var storageWriteStarted = false
     try {
       _pagingState.value = if (isFirstPage) PagingState.Loading else PagingState.LoadingNextPage
 
       val result = fetchRemote(key)
       val items = result.items
+      storageWriteStarted = true
       if (storeAsFirstPage) storage.storeFirstPage(result) else storage.append(result)
 
       // Empty-page probe: the fallback end signal when the server reports no total (nextKey stays
@@ -300,6 +303,17 @@ class PagingMediator<Key : Any, Value : Any, E : Any>(
         _pagingState.value = PagingState.Success(result.totalCount)
       }
     } catch (e: CancellationException) {
+      // A storage write can commit before cancellation propagates. Resolve the bookmark again
+      // before fetching another page, and allow that load even if a refresh may have reopened
+      // a previously completed list.
+      val reloadPosition = storageWriteStarted && (storeAsFirstPage || nextKeyFromStorage != null)
+      if (reloadPosition) {
+        isKeyInitialized = false
+        isLastPage = false
+      }
+      _pagingState.value =
+        if (reloadPosition && previousState is PagingState.EndOfPagination) PagingState.Idle
+        else previousState
       throw e
     } catch (e: Exception) {
       val error = classifyError(e)
