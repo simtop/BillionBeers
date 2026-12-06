@@ -306,14 +306,7 @@ class PagingMediator<Key : Any, Value : Any, E : Any>(
       // A storage write can commit before cancellation propagates. Resolve the bookmark again
       // before fetching another page, and allow that load even if a refresh may have reopened
       // a previously completed list.
-      val reloadPosition = storageWriteStarted && (storeAsFirstPage || nextKeyFromStorage != null)
-      if (reloadPosition) {
-        isKeyInitialized = false
-        isLastPage = false
-      }
-      _pagingState.value =
-        if (reloadPosition && previousState is PagingState.EndOfPagination) PagingState.Idle
-        else previousState
+      restoreAfterCancellation(storageWriteStarted, storeAsFirstPage, previousState)
       throw e
     } catch (e: Exception) {
       val error = classifyError(e)
@@ -322,6 +315,21 @@ class PagingMediator<Key : Any, Value : Any, E : Any>(
       if (!isFirstPage) _events.trySend(PagingEvent.LoadMoreFailed(error))
       _pagingState.value = PagingState.Error(error, isFirstPage)
     }
+  }
+
+  private fun restoreAfterCancellation(
+    storageWriteStarted: Boolean,
+    storeAsFirstPage: Boolean,
+    previousState: PagingState<E>,
+  ) {
+    val reloadPosition = storageWriteStarted && (storeAsFirstPage || nextKeyFromStorage != null)
+    if (reloadPosition) {
+      isKeyInitialized = false
+      isLastPage = false
+    }
+    _pagingState.value =
+      if (reloadPosition && previousState is PagingState.EndOfPagination) PagingState.Idle
+      else previousState
   }
 
   private fun commitPosition(nextKey: Key?) {
