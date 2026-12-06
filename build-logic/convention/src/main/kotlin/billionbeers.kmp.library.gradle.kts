@@ -28,6 +28,11 @@ afterEvaluate {
 
 apply(plugin = "billionbeers.jacoco")
 
+val unusedDependencyTarget = providers.gradleProperty("checkUnusedDependencies").orNull
+if (unusedDependencyTarget == project.path) {
+  apply(plugin = "billionbeers.unused-dependencies")
+}
+
 val libs = billionBeersCatalog()
 val compileSdkVersion = libs.billionBeersVersion("compileSdk").toInt()
 val compileSdkMinorVersion = libs.billionBeersVersion("compileSdkMinor").toInt()
