@@ -337,6 +337,104 @@ class PagingMediatorTest {
   }
 
   @Test
+  fun `cancelled load more clears loading state and retries the same key`() = runTest {
+    val gate = CompletableDeferred<Unit>()
+    val fetchedKeys = mutableListOf<Int>()
+    val mediator =
+      PagingMediator<Int, String, String>(
+        initialKey = 1,
+        fetchRemote = { key ->
+          fetchedKeys += key
+          if (key == 2 && gate.isActive) gate.await()
+          PageResult(listOf("item $key"), nextKey = key + 1)
+        },
+        classifyError = { "unused" },
+      )
+    mediator.loadFirstPage()
+
+    val cancelledLoad = launch { mediator.loadNextPage() }
+    runCurrent()
+    assertEquals(PagingState.LoadingNextPage, mediator.pagingState.value)
+    cancelledLoad.cancel()
+    runCurrent()
+
+    assertEquals(PagingState.Success(), mediator.pagingState.value)
+
+    // The cancelled fetch did not advance the key; a live pager can retry page 2.
+    gate.complete(Unit)
+    mediator.loadNextPage()
+    assertEquals(listOf(1, 2, 2), fetchedKeys)
+    assertEquals(PagingState.Success(), mediator.pagingState.value)
+  }
+
+  @Test
+  fun `cancelled first-page position lookup retries from durable storage`() = runTest {
+    val storage = RecordingStorage()
+    var cancelPositionLookup = true
+    val fetchedKeys = mutableListOf<Int>()
+    val mediator =
+      PagingMediator<Int, String, String>(
+        initialKey = 1,
+        fetchRemote = { key ->
+          fetchedKeys += key
+          PageResult(listOf("item $key"), nextKey = key + 1)
+        },
+        classifyError = { "unused" },
+        storage = storage,
+        nextKeyFromStorage = {
+          if (cancelPositionLookup) {
+            cancelPositionLookup = false
+            throw CancellationException("cancel position lookup")
+          }
+          storage.stored.value.size + 1
+        },
+      )
+
+    val cancelledRefresh = launch { mediator.loadFirstPage() }
+    runCurrent()
+    cancelledRefresh.join()
+    assertEquals(listOf("item 1"), storage.stored.value)
+    assertEquals(PagingState.Idle, mediator.pagingState.value)
+
+    mediator.loadNextPage()
+    assertEquals(listOf(1, 2), fetchedKeys)
+    assertEquals(listOf("item 1", "item 2"), storage.stored.value)
+  }
+
+  @Test
+  fun `cancelled append resumes after a page already stored`() = runTest {
+    val recordingStorage = RecordingStorage()
+    val storage =
+      object : PagingStorage<Int, String> by recordingStorage {
+        override suspend fun append(page: PageResult<Int, String>) {
+          recordingStorage.append(page)
+          if (page.nextKey == 3) throw CancellationException("cancel after storing page 2")
+        }
+      }
+    val fetchedKeys = mutableListOf<Int>()
+    val mediator =
+      PagingMediator<Int, String, String>(
+        initialKey = 1,
+        fetchRemote = { key ->
+          fetchedKeys += key
+          PageResult(listOf("item $key"), nextKey = key + 1)
+        },
+        classifyError = { "unused" },
+        storage = storage,
+        nextKeyFromStorage = { recordingStorage.stored.value.size + 1 },
+      )
+    mediator.loadFirstPage()
+
+    val cancelledLoad = launch { mediator.loadNextPage() }
+    cancelledLoad.join()
+    assertEquals(PagingState.Success(), mediator.pagingState.value)
+
+    mediator.loadNextPage()
+    assertEquals(listOf(1, 2, 3), fetchedKeys)
+    assertEquals(listOf("item 1", "item 2", "item 3"), recordingStorage.stored.value)
+  }
+
+  @Test
   fun `refresh hands the new first page to storeFirstPage only after a successful fetch`() =
     runTest {
       val harness = Harness()
