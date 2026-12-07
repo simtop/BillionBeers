@@ -12,6 +12,8 @@ dependencies {
   implementation(this.project(":shared:favorites"))
   implementation(libs.lifecycle.runtime.compose)
 
+  debugImplementation(libs.androidx.ui.tooling)
+
   testImplementation(this.project(":beer-domain:fakes"))
   testImplementation(libs.striktCore)
   testImplementation(libs.turbine)

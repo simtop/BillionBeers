@@ -75,12 +75,14 @@ WEB_RELEASE_CONFIDENCE_DIR ?= web-app/build/web-release-confidence
 DESKTOP_APP_DIR ?= desktop-app/build/compose/binaries/main/app/BillionBeers.app
 DESKTOP_DMG_DIR ?= desktop-app/build/compose/binaries/main/dmg
 SCREENSHOT_INVENTORY_DIR ?= build/reports/paparazzi/inventory
+COMPOSE_PREVIEW_FQN ?= com.simtop.feature.favorites.FavoritesScreenKt.FavoritesEmptyPreview
+COMPOSE_PREVIEW_OUTPUT ?= build/compose-previews
 DESIGN_REVIEW_SCREEN ?= catalog
 DESIGN_REVIEW_OUTPUT ?= design/reviews/$(DESIGN_REVIEW_SCREEN)/$(shell date -u +%Y%m%dT%H%M%SZ)/baseline
 DESIGN_REVIEW_RUN ?= verify
 .PHONY: detekt-baseline help setup setup-ai-tools update-android-skills build bundle-release prepare-release-version release-smoke install desktop-test desktop-run desktop-live desktop-package desktop-package-test desktop-package-smoke desktop-package-verify ios-simulator-evidence web-run web-image-proxy-test web-static-test web-verify ios-compile ios-framework ios-test ios-host-build ios-host-run ios-simulator-open ios-simulator-list ios-simulator-stop clean deep-clean test test-tier-inventory konsist check-data-layer-boundary architecture-policy compose-metrics ui-test ui-test-local ui-test-managed ui-test-managed-newest ui-test-managed-tablet ui-test-managed-ci ui-test-managed-all emulator-create emulator-recreate emulator-start emulator-stop emulator-status emulator-delete screenshot-record screenshot-verify screenshot-clean lint android-lint format check docs-check check-duplicates check-unused-deps dependency-guard dependency-guard-baseline check-gradle-compatibility-flags verification-metadata verification-metadata-reference verification-metadata-candidate health module-graph metro-graph architecture-report repo-doctor benchmark-micro benchmark-macro benchmark-check generate-baseline gradle-benchmark build-budget build-budget-check jacoco-report coverage-check update-docs install-profiler install-diffuse new-feature-module new-dev-app release-preflight play-listing-check play-listing-capture play-listing-reset store-frames
 
-.PHONY: screenshot-verify-run screenshot-inventory-record
+.PHONY: compose-preview screenshot-verify-run screenshot-inventory-record
 
 define IOS_SIMULATOR_RESOLVE
 	if [ -n "$${IOS_DEVICE_UDID:-}" ]; then device="$$IOS_DEVICE_UDID"; else \
@@ -450,6 +452,11 @@ ui-test-managed-all: ## Run instrumented tests on both managed devices, every op
 	$(GRADLE_RUNNER) allDevicesDebugAndroidTest allDevicesAndroidDeviceTest $(UI_TEST_ARGS)
 
 ##@ Screenshots
+compose-preview: ## Render the Favorites empty state with Android CLI. Override MODULE and COMPOSE_PREVIEW_FQN for other targets.
+	LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 JAVA_TOOL_OPTIONS="$${JAVA_TOOL_OPTIONS:+$$JAVA_TOOL_OPTIONS }-Duser.language=en -Duser.country=US" \
+		android preview render "$(if $(MODULE_TRIMMED),$(MODULE_TRIMMED),:feature:favorites)" \
+		--fqn="$(COMPOSE_PREVIEW_FQN)" --component-tree --output="$(COMPOSE_PREVIEW_OUTPUT)"
+
 .PHONY: design-review-capture design-review-test
 
 design-review-capture: ## Freeze configured UI screenshots and their source provenance for a design review.
