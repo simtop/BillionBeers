@@ -46,6 +46,16 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Locate Chrome for Wasm browser tests
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v chromium || true)"
+          if [[ -z "$chrome_bin" ]]; then
+            echo "Chrome is required for the convention Wasm browser test." >&2
+            exit 1
+          fi
+          echo "CHROME_BIN=$chrome_bin" >> "$GITHUB_ENV"
+
       - name: Configure and test build-tool compatibility
         env:
           GRADLE_COMMAND: ${{ matrix.command }}
@@ -54,14 +64,20 @@ jobs:
           set -euo pipefail
           "$GRADLE_COMMAND" help \
             --no-configuration-cache \
+            --dependency-verification=strict \
             --warning-mode all \
-            --console=plain 2>&1 | tee "$WARNING_LOG"
+            --console=plain 2>&1 | tee gradle-build-tool-compat-help.log
           "$GRADLE_COMMAND" -p build-logic :convention:test \
             --no-configuration-cache \
+            --dependency-verification=strict \
             --warning-mode all \
-            --console=plain 2>&1 | tee -a "$WARNING_LOG"
+            --console=plain 2>&1 | tee gradle-build-tool-compat-convention-test.log
           GRADLE_COMMAND="$GRADLE_COMMAND" bash scripts/check-gradle-compatibility-flags.sh \
-            2>&1 | tee -a "$WARNING_LOG"
+            2>&1 | tee gradle-build-tool-compat-flags-probe.log
+          cat \
+            gradle-build-tool-compat-help.log \
+            gradle-build-tool-compat-convention-test.log \
+            gradle-build-tool-compat-flags-probe.log > "$WARNING_LOG"
           bash scripts/check-gradle-warnings.sh "$WARNING_LOG"
 
       - name: Archive build-tool compatibility log
@@ -69,4 +85,4 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: build-tool-compat-${{ matrix.gradle-version }}
-          path: gradle-build-tool-compat.log
+          path: gradle-build-tool-compat*.log

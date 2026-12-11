@@ -41,7 +41,7 @@ kotlin {
       implementation(libs.billionBeersLibrary("kotlinx-serialization-json"))
       implementation(project(":navigation-contract"))
     }
-    val wasmJsTest by getting {
+    getByName("wasmJsTest") {
       dependencies {
         implementation(compose.uiTest)
       }
