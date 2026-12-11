@@ -68,6 +68,7 @@ run_probe() {
     cd "$project_dir"
     "$gradle_command" "${task_args[@]}" \
       --no-configuration-cache \
+      --dependency-verification=strict \
       --warning-mode all \
       --console=plain
   ); then

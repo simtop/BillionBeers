@@ -18,12 +18,12 @@ kotlin {
   }
 
   sourceSets {
-    val iosMain by getting {
+    getByName("iosMain") {
       dependencies {
         implementation(libs.ktorClientDarwin)
       }
     }
-    val wasmJsMain by getting {
+    getByName("wasmJsMain") {
       dependencies {
         implementation("io.ktor:ktor-client-js:${libs.versions.io.ktor.get()}")
       }

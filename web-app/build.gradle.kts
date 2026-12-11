@@ -42,7 +42,7 @@ kotlin {
       implementation(libs.ktorSerializationKotlinxJson)
       implementation(libs.kotlinx.serialization.json)
     }
-    val wasmJsMain by getting {
+    getByName("wasmJsMain") {
       dependencies {
         implementation(libs.lifecycle.runtime.compose)
         implementation("io.ktor:ktor-client-js:${libs.versions.io.ktor.get()}")

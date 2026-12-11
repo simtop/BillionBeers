@@ -17,7 +17,7 @@ kotlin {
   }
 
   sourceSets {
-    val iosMain by getting {
+    getByName("iosMain") {
       dependencies {
         implementation(libs.composeMaterialIconsCore)
         implementation(libs.ktorClientDarwin)

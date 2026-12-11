@@ -364,6 +364,7 @@ ci-report-test: ## Test CI diagnosis, evidence parsing, and incremental comment 
 	@python3 scripts/test_install_git_hooks.py
 	@python3 scripts/check_dependabot_catalog_coverage.py
 	@python3 scripts/test_check_dependabot_catalog_coverage.py
+	@python3 -I scripts/test_check_gradle_warnings.py
 	@python3 scripts/test_module_stability_report.py
 	@python3 -m unittest discover -s .github/scripts -p 'test_*ci*.py'
 	@python3 .github/scripts/test_detect_change_scope.py
