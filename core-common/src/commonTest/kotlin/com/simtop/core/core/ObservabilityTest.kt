@@ -40,6 +40,24 @@ class ObservabilityTest {
   }
 
   @Test
+  fun `catalog ids accept boundary lengths and the closed identifier alphabet`() {
+    assertNull(CatalogId.from(""))
+    assertEquals("a", CatalogId.from("a")?.value)
+
+    val maximumLengthId = "a".repeat(64)
+    assertEquals(maximumLengthId, CatalogId.from(maximumLengthId)?.value)
+    assertNull(CatalogId.from("a".repeat(65)))
+    assertEquals("beer-id_42", CatalogId.from("beer-id_42")?.value)
+  }
+
+  @Test
+  fun `catalog ids reject punctuation and whitespace`() {
+    listOf("a.b", "a/b", "a?b", " a", "a ", "a\tb", "a\nb").forEach { raw ->
+      assertNull(CatalogId.from(raw), raw)
+    }
+  }
+
+  @Test
   fun `typed diagnostic and context reach the crash recorder`() {
     val reporter = RecordingCrashReporter()
     val diagnostic =
