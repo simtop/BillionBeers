@@ -19,6 +19,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -100,7 +102,8 @@ class SavedFiltersLayoutTest {
     showContent(renameSucceeds = false, height = 480.dp)
     val first = initialPresets.first()
     scrollTo(first)
-    compose.onNodeWithTag("saved-filter-${first.id}").performTouchInput { swipeLeft() }
+    compose.onNodeWithContentDescription("$renameLabel, $deleteLabel").assertDoesNotExist()
+    row(first).performTouchInput { longClick() }
     action(first, renameLabel).performClick()
     editor(first).performTextReplacement("Unsaved draft")
     action(first, renameLabel).performClick()

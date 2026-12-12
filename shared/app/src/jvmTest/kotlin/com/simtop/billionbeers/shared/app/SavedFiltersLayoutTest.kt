@@ -50,25 +50,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @OptIn(ExperimentalTestApi::class)
 class SavedFiltersLayoutTest {
   @Test
-  fun swipeRevealsAndClosesActionsWithoutMutatingThePreset() = runSkikoComposeUiTest {
-    val fixture = Fixture()
-    val first = fixture.initialPresets.first()
-    showContent(fixture, savedFilterStrings("Rename", "Delete"))
-    val row = onNodeWithTag("saved-filter-${first.id}")
-    action(first, "Rename").assertDoesNotExist()
-    action(first, "Delete").assertDoesNotExist()
-    row.performTouchInput { swipeLeft() }
-    action(first, "Delete").assertIsDisplayed()
-    row.performTouchInput { swipeRight() }
-    action(first, "Delete").assertDoesNotExist()
-    onNode(
-        androidx.compose.ui.test.hasContentDescription("Rename, Delete") and
-          hasAnyAncestor(hasTestTag("saved-filter-${first.id}"))
-      )
-      .performClick()
-    action(first, "Rename").assertIsDisplayed()
-    runOnIdle { assertEquals(fixture.initialPresets, fixture.presets.value) }
-  }
+  fun swipeRevealsAndClosesActionsWithoutMutatingThePreset() =
+    runSkikoComposeUiTest(size = Size(390f, 520f)) {
+      val fixture = Fixture()
+      val first = fixture.initialPresets.first()
+      showContent(fixture, savedFilterStrings("Rename", "Delete"))
+      val row = onNodeWithTag("saved-filter-${first.id}")
+      val initialHeight = row.fetchSemanticsNode().size.height
+      action(first, "Rename").assertDoesNotExist()
+      action(first, "Delete").assertDoesNotExist()
+      row.performTouchInput { swipeLeft() }
+      action(first, "Delete").assertIsDisplayed()
+      assertEquals(initialHeight, row.fetchSemanticsNode().size.height)
+      capture("open")
+      row.performTouchInput { swipeRight() }
+      action(first, "Delete").assertDoesNotExist()
+      onNode(
+          androidx.compose.ui.test.hasContentDescription("Rename, Delete") and
+            hasAnyAncestor(hasTestTag("saved-filter-${first.id}"))
+        )
+        .performClick()
+      action(first, "Rename").assertIsDisplayed()
+      runOnIdle { assertEquals(fixture.initialPresets, fixture.presets.value) }
+    }
 
   @Test
   fun allTenPresetsRemainUsableAtCompactWidthWithLargeText() {
@@ -146,6 +150,7 @@ class SavedFiltersLayoutTest {
       fixture.initialPresets.forEach { preset ->
         scrollTo(fixture, preset)
         onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
+        if (preset == fixture.initialPresets.first()) capture("$imageName-open")
         action(preset, strings.savedFilters.rename)
           .assertIsDisplayed()
           .assertHeightIsAtLeast(48.dp)

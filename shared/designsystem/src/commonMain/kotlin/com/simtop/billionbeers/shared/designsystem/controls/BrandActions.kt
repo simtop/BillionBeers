@@ -16,22 +16,8 @@ fun BrandButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
-  destructive: Boolean = false,
   content: @Composable RowScope.() -> Unit,
-) =
-  Button(
-    onClick = onClick,
-    modifier = modifier,
-    enabled = enabled,
-    colors =
-      if (destructive)
-        ButtonDefaults.buttonColors(
-          containerColor = BillionBeersTheme.colorScheme.error,
-          contentColor = BillionBeersTheme.colorScheme.onError,
-        )
-      else ButtonDefaults.buttonColors(),
-    content = content,
-  )
+) = Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
 
 @Composable
 fun BrandTextButton(
