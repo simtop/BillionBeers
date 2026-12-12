@@ -23,11 +23,25 @@ internal fun shouldShowNavigationRail(width: Dp, route: PortableRoute): Boolean 
       route == PortableRoute.Favorites ||
       route == PortableRoute.SavedFilterPresets)
 
-internal fun shouldShowExpandedCatalogDetail(
+internal data class ExpandedCatalogDetailPanes(val catalog: ListEntry, val detail: DetailEntry)
+
+internal fun resolveExpandedCatalogDetailPanes(
   width: Dp,
   entries: List<SharedAppEntry>,
-): Boolean =
-  classifySharedAppWidth(width) == SharedAppWidthClass.Expanded &&
-    entries.firstOrNull() is ListEntry &&
-    entries.lastOrNull() is DetailEntry &&
-    entries.drop(1).all { it is DetailEntry }
+): ExpandedCatalogDetailPanes? {
+  val catalog = entries.firstOrNull() as? ListEntry
+  val detail = entries.lastOrNull() as? DetailEntry
+  val onlyDetailsFollowCatalog = entries.drop(1).all { it is DetailEntry }
+
+  return if (
+    classifySharedAppWidth(width) == SharedAppWidthClass.Expanded && onlyDetailsFollowCatalog
+  ) {
+    catalog?.let { catalogPane ->
+      detail?.let { detailPane ->
+        ExpandedCatalogDetailPanes(catalog = catalogPane, detail = detailPane)
+      }
+    }
+  } else {
+    null
+  }
+}

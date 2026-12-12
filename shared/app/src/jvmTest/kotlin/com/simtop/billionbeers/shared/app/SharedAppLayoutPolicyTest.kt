@@ -9,6 +9,9 @@ import com.simtop.navigation.contract.PortableRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SharedAppLayoutPolicyTest {
@@ -31,22 +34,61 @@ class SharedAppLayoutPolicyTest {
   }
 
   @Test
-  fun expandsOnlyForCatalogRootWithDetailStack() {
+  fun returnsTypedPanesOnlyForExpandedCatalogDetailStacks() {
     val navigation = navigation()
-    val list = navigation.current
+    val catalog = assertIs<ListEntry>(navigation.current)
 
-    assertFalse(shouldShowExpandedCatalogDetail(1000.dp, navigation.entries))
+    assertNull(resolveExpandedCatalogDetailPanes(840.dp, emptyList()))
+    assertNull(resolveExpandedCatalogDetailPanes(1000.dp, emptyList()))
+    assertNull(resolveExpandedCatalogDetailPanes(1000.dp, navigation.entries))
 
     navigation.navigate(PortableRoute.BeerDetail("beer-1"))
-    assertTrue(shouldShowExpandedCatalogDetail(1000.dp, navigation.entries))
-    assertFalse(shouldShowExpandedCatalogDetail(700.dp, navigation.entries))
+    val firstDetail = assertIs<DetailEntry>(navigation.current)
+    val expandedPanes = resolveExpandedCatalogDetailPanes(840.dp, navigation.entries)
+    assertSame(catalog, expandedPanes?.catalog)
+    assertSame(firstDetail, expandedPanes?.detail)
+    assertNull(resolveExpandedCatalogDetailPanes(839.dp, navigation.entries))
+    assertSame(firstDetail, navigation.current)
+    assertFalse(firstDetail.isClosed)
 
-    navigation.navigate(PortableRoute.BeersSearch)
-    assertFalse(shouldShowExpandedCatalogDetail(1000.dp, navigation.entries))
-    assertFalse(list.isClosed)
+    assertTrue(navigation.pop())
+    assertSame(catalog, navigation.current)
+    assertTrue(firstDetail.isClosed)
   }
 
-  private fun navigation(): SharedAppNavigationState {
+  @Test
+  fun rejectsFavoritesAndMixedCatalogStacks() {
+    val favorites = navigation(PortableRoute.Favorites)
+    assertIs<FavoritesEntry>(favorites.current)
+    assertNull(resolveExpandedCatalogDetailPanes(1000.dp, favorites.entries))
+    favorites.navigate(PortableRoute.BeerDetail("beer-1"))
+    assertNull(resolveExpandedCatalogDetailPanes(1000.dp, favorites.entries))
+
+    val navigation = navigation()
+    navigation.navigate(PortableRoute.BeersSearch)
+    navigation.navigate(PortableRoute.BeerDetail("beer-1"))
+    assertNull(resolveExpandedCatalogDetailPanes(1000.dp, navigation.entries))
+  }
+
+  @Test
+  fun returnsTheMostRecentDetailWithoutRecreatingEntries() {
+    val navigation = navigation()
+    val catalog = assertIs<ListEntry>(navigation.current)
+    navigation.navigate(PortableRoute.BeerDetail("beer-1"))
+    val firstDetail = assertIs<DetailEntry>(navigation.current)
+    navigation.navigate(PortableRoute.BeerDetail("beer-2"))
+    val currentDetail = assertIs<DetailEntry>(navigation.current)
+
+    val panes = resolveExpandedCatalogDetailPanes(1000.dp, navigation.entries)
+
+    assertSame(catalog, panes?.catalog)
+    assertSame(currentDetail, panes?.detail)
+    assertFalse(firstDetail.isClosed)
+  }
+
+  private fun navigation(
+    initialRoute: PortableRoute = PortableRoute.BeersList
+  ): SharedAppNavigationState {
     val repository = FakeBeersRepository()
     return SharedAppNavigationState(
       repository = repository,
@@ -54,7 +96,7 @@ class SharedAppLayoutPolicyTest {
       savedFilterPresetsRepository = FakeSavedFilterPresetsRepository(),
       pagerFactory = FakeBeersPagerFactory(repository),
       coroutineDispatcher = DefaultCoroutineDispatcherProvider(),
-      initialRoute = PortableRoute.BeersList,
+      initialRoute = initialRoute,
     )
   }
 }

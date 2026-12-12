@@ -339,8 +339,8 @@ private fun SharedAppContent(
       route == PortableRoute.BeersList ||
         route == PortableRoute.Favorites ||
         route == PortableRoute.SavedFilterPresets
-    val expandedCatalogDetail = shouldShowExpandedCatalogDetail(maxWidth, navigation.entries)
-    val navigationRoute = if (expandedCatalogDetail) navigation.entries.first().route else route
+    val expandedCatalogDetail = resolveExpandedCatalogDetailPanes(maxWidth, navigation.entries)
+    val navigationRoute = expandedCatalogDetail?.catalog?.route ?: route
     val showNavigationRail = shouldShowNavigationRail(maxWidth, navigationRoute)
     val navigationLabel =
       rememberNavigationLabel(
@@ -425,10 +425,10 @@ private fun SharedAppContent(
           }
         }
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
-          if (expandedCatalogDetail) {
+          if (expandedCatalogDetail != null) {
             ExpandedCatalogDetail(
-              catalog = navigation.entries.first() as ListEntry,
-              detail = entry as DetailEntry,
+              catalog = expandedCatalogDetail.catalog,
+              detail = expandedCatalogDetail.detail,
               strings = strings,
               host = host,
               onBeerClick = { navigation.selectDetail(it.id) },
