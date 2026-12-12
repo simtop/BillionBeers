@@ -49,7 +49,6 @@
     <string name="beer_detail_srm_label">SRM</string>
     <string name="beer_detail_released_year_label">Sortie</string>
     <string name="beer_detail_serving_temperature_label">Température de service</string>
-    <string name="beer_detail_serving_temperature_value">%1$d–%2$d°C</string>
     <string name="beer_detail_fermentation_method_label">Fermentation</string>
     <string name="beer_detail_ingredients">Ingrédients</string>
     <string name="beer_detail_recommended_glasses">Verres recommandés</string>

@@ -118,17 +118,11 @@ fun BeersSearchScreen(
 @Composable
 // The search surface exposes each user action independently to keep the screen easy to test and
 // wire from navigation. Its callback-heavy shape is intentional at this UI boundary.
-@Suppress("ComposableParamOrder", "LongParameterList")
+@Suppress("LongParameterList")
 fun BeersSearchContent(
   viewState: CommonUiState<PagedListUiModel<Beer>>,
   query: String,
   onQueryChange: (String) -> Unit,
-  styles: CommonUiState<List<BeerStyle>> = CommonUiState.Empty,
-  selectedStyle: BeerStyle? = null,
-  activeQuery: BeersQuery = BeersQuery(),
-  onStyleChange: (String?) -> Unit = {},
-  onRetryStyles: () -> Unit = {},
-  onResetFilters: () -> Unit = {},
   onBeerClick: (Beer) -> Unit,
   onBack: () -> Unit,
   onSaveQuery: suspend (String, BeersQuery) -> Boolean,
@@ -136,6 +130,12 @@ fun BeersSearchContent(
   onRetryLoadMore: () -> Unit,
   onRetrySearch: () -> Unit,
   modifier: Modifier = Modifier,
+  styles: CommonUiState<List<BeerStyle>> = CommonUiState.Empty,
+  selectedStyle: BeerStyle? = null,
+  activeQuery: BeersQuery = BeersQuery(),
+  onStyleChange: (String?) -> Unit = {},
+  onRetryStyles: () -> Unit = {},
+  onResetFilters: () -> Unit = {},
   autoFocus: Boolean = true,
   saveInitiallyExpanded: Boolean = false,
 ) {
