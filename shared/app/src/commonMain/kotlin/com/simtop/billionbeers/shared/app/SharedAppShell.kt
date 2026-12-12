@@ -90,6 +90,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
+private data class SharedAppNavigationDestination(
+  val route: PortableRoute,
+  val label: String,
+  val icon: @Composable (String) -> Unit,
+)
+
 /** Shared shell chrome copy, registered once by each platform host. */
 data class SharedAppChromeStrings(
   val appTitle: String,
@@ -335,17 +341,30 @@ private fun SharedAppContent(
   }
 
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-    val showNavigation =
-      route == PortableRoute.BeersList ||
-        route == PortableRoute.Favorites ||
-        route == PortableRoute.SavedFilterPresets
+    val navigationItems =
+      listOf(
+        SharedAppNavigationDestination(
+          route = PortableRoute.BeersList,
+          label = strings.chrome.list,
+          icon = host.catalogNavigationIcon,
+        ),
+        SharedAppNavigationDestination(
+          route = PortableRoute.Favorites,
+          label = strings.chrome.favorites,
+          icon = host.favoritesNavigationIcon,
+        ),
+        SharedAppNavigationDestination(
+          route = PortableRoute.SavedFilterPresets,
+          label = strings.chrome.savedFilters,
+          icon = host.savedFiltersNavigationIcon,
+        ),
+      )
+    val navigationRoutes = navigationItems.map { it.route }
+    val showNavigation = route in navigationRoutes
     val expandedCatalogDetail = resolveExpandedCatalogDetailPanes(maxWidth, navigation.entries)
     val navigationRoute = expandedCatalogDetail?.catalog?.route ?: route
-    val showNavigationRail = shouldShowNavigationRail(maxWidth, navigationRoute)
-    val navigationLabel =
-      rememberNavigationLabel(
-        listOf(strings.chrome.list, strings.chrome.favorites, strings.chrome.savedFilters)
-      )
+    val showNavigationRail = shouldShowNavigationRail(maxWidth, navigationRoute, navigationRoutes)
+    val navigationLabel = rememberNavigationLabel(navigationItems.map { it.label })
     Scaffold(
       modifier = Modifier.fillMaxSize(),
       topBar = {
@@ -377,52 +396,24 @@ private fun SharedAppContent(
             }
           }
           if (showNavigation && !showNavigationRail) {
-            BrandNavigationBar {
-              BrandNavigationBarItem(
-                selected = route == PortableRoute.BeersList,
-                onClick = { navigate(PortableRoute.BeersList) },
-                icon = { host.catalogNavigationIcon(strings.chrome.list) },
-                label = { navigationLabel(strings.chrome.list) },
-              )
-              BrandNavigationBarItem(
-                selected = route == PortableRoute.Favorites,
-                onClick = { navigate(PortableRoute.Favorites) },
-                icon = { host.favoritesNavigationIcon(strings.chrome.favorites) },
-                label = { navigationLabel(strings.chrome.favorites) },
-              )
-              BrandNavigationBarItem(
-                selected = route == PortableRoute.SavedFilterPresets,
-                onClick = { navigate(PortableRoute.SavedFilterPresets) },
-                icon = { host.savedFiltersNavigationIcon(strings.chrome.savedFilters) },
-                label = { navigationLabel(strings.chrome.savedFilters) },
-              )
-            }
+            SharedAppNavigationBar(
+              destinations = navigationItems,
+              selectedRoute = route,
+              navigationLabel = navigationLabel,
+              onNavigate = ::navigate,
+            )
           }
         }
       },
     ) { padding ->
       Row(modifier = Modifier.fillMaxSize().padding(padding)) {
         if (showNavigationRail) {
-          BrandNavigationRail {
-            BrandNavigationRailItem(
-              selected = navigationRoute == PortableRoute.BeersList,
-              onClick = { navigate(PortableRoute.BeersList) },
-              icon = { host.catalogNavigationIcon(strings.chrome.list) },
-              label = { navigationLabel(strings.chrome.list) },
-            )
-            BrandNavigationRailItem(
-              selected = navigationRoute == PortableRoute.Favorites,
-              onClick = { navigate(PortableRoute.Favorites) },
-              icon = { host.favoritesNavigationIcon(strings.chrome.favorites) },
-              label = { navigationLabel(strings.chrome.favorites) },
-            )
-            BrandNavigationRailItem(
-              selected = navigationRoute == PortableRoute.SavedFilterPresets,
-              onClick = { navigate(PortableRoute.SavedFilterPresets) },
-              icon = { host.savedFiltersNavigationIcon(strings.chrome.savedFilters) },
-              label = { navigationLabel(strings.chrome.savedFilters) },
-            )
-          }
+          SharedAppNavigationRail(
+            destinations = navigationItems,
+            selectedRoute = navigationRoute,
+            navigationLabel = navigationLabel,
+            onNavigate = ::navigate,
+          )
         }
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
           if (expandedCatalogDetail != null) {
@@ -538,6 +529,44 @@ internal fun shouldShowShellTopBar(entry: SharedAppEntry): Boolean {
   return entry.route !is PortableRoute.BeerBrowse &&
     entry.route !is PortableRoute.BeerBrowseSelection &&
     entry.route !is PortableRoute.BeerDetail
+}
+
+@Composable
+private fun SharedAppNavigationBar(
+  destinations: List<SharedAppNavigationDestination>,
+  selectedRoute: PortableRoute,
+  navigationLabel: @Composable (String) -> Unit,
+  onNavigate: (PortableRoute) -> Unit,
+) {
+  BrandNavigationBar {
+    destinations.forEach { destination ->
+      BrandNavigationBarItem(
+        selected = selectedRoute == destination.route,
+        onClick = { onNavigate(destination.route) },
+        icon = { destination.icon(destination.label) },
+        label = { navigationLabel(destination.label) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun SharedAppNavigationRail(
+  destinations: List<SharedAppNavigationDestination>,
+  selectedRoute: PortableRoute,
+  navigationLabel: @Composable (String) -> Unit,
+  onNavigate: (PortableRoute) -> Unit,
+) {
+  BrandNavigationRail {
+    destinations.forEach { destination ->
+      BrandNavigationRailItem(
+        selected = selectedRoute == destination.route,
+        onClick = { onNavigate(destination.route) },
+        icon = { destination.icon(destination.label) },
+        label = { navigationLabel(destination.label) },
+      )
+    }
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
