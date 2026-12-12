@@ -40,10 +40,7 @@ class BillionBeersApplication : SplitCompatApplication(), GraphProvider, Dynamic
   override val coroutineDispatcher
     get() = appGraph.coroutineDispatcher
 
-  // Deliberately does *not* pre-warm the networking branch of the graph on a background thread.
-  // That was built, measured and reverted: a Perfetto trace of a cold start on a Pixel 8 shows no
-  // SSL, Conscrypt or socket work on the main thread at all - the only OkHttp work anywhere is
-  // ~3ms of JIT on the JIT thread pool - so there was nothing to move. See docs/adr/0012.
+  // Do not prewarm the networking graph; see ADR 0012 for the measurement and rationale.
   override fun onCreate() {
     super.onCreate()
     enableStrictMode()

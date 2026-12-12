@@ -71,18 +71,8 @@ tasks.withType<Test>().configureEach {
 
 // Every rule file must actually have run.
 //
-// This gate has now failed silently three separate ways: it went UP-TO-DATE while the code it
-// guards changed (fixed by declaring inputs above), it passed a single-class `--tests` run while a
-// full run died of OutOfMemory (fixed by maxHeapSize above), and before either of those it simply
-// never ran at all because `make test` targets testDebugUnitTest, which a pure-JVM module does not
-// have (AGENTS.md §5). Each fix addressed one symptom. This addresses the shape.
-//
-// The check is self-maintaining on purpose: it counts `*Test.kt` rule files on disk and compares
-// against the JUnit XML classes the run produced, so adding a rule raises the bar automatically and
-// a hardcoded expected number can never go stale. A rule that is added but never executed - the
-// exact thing AGENTS.md warns about twice - now fails the build instead of reading as coverage.
-//
-// Skipped when a `--tests` filter is supplied, because running one rule class is then correct.
+// Compare rule files with JUnit results so a full run cannot silently omit a rule. Filtered runs
+// intentionally execute a subset.
 val ruleSourceDir = layout.projectDirectory.dir("src/test/kotlin/com/simtop/konsist")
 val hasTestFilter =
   gradle.startParameter.taskRequests.any { request -> request.args.any { it == "--tests" } }

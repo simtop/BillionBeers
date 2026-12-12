@@ -11,23 +11,21 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * Gradle Managed Devices: the test emulator is declared in the build, so Gradle provisions, boots,
  * runs and tears it down. The same device spec runs locally and in CI, with no hand-started AVD.
  *
- * Two devices, deliberately:
+ * Two recurring phone groups, deliberately:
  *
- * - **`atdApi35`** - the fast lane. ATD (Automated Test Device) images are headless and stripped
- *   of most system apps, so they boot faster and use far less RAM than a full image. API 35 is the
- *   *highest* level Google publishes ATD images for, so this is as new as the fast lane can get.
- * - **`pixel9Api37`** - the newest lane, matching the project's `targetSdk` (37) on a full image.
- *   It remains a separate compatibility lane because it exercises the latest platform APIs and
- *   the production target behavior; there are no ATD images for 37, so this one pays full price.
- * - **`pixelTabletApi35`** - a full Pixel Tablet image used by the app's expanded-width journey.
- *   It is invoked directly for `:app`, keeping tablet coverage focused on the adaptive shell.
+ * - **`ci`** uses **`atdApi35`**, the fast lane. ATD (Automated Test Device) images are headless
+ *   and stripped of most system apps, so they use less RAM than a full image. API 35 is the highest
+ *   level Google publishes ATD images for.
+ * - **`compat`** uses **`pixel9Api37`**, matching the project's `targetSdk` (37) on a full image.
+ *   It exercises the latest platform APIs and production target behavior; there are no ATD images
+ *   for API 37.
  *
- * The fast lane runs on every push; the newest lane runs monthly, because booting its full image
- * costs ~2m28s against the ATD's ~30s.
+ * **`pixelTabletApi35`** is invoked directly for `:app`'s expanded-width journey, keeping tablet
+ * coverage focused on the adaptive shell. CI workflows own the phone groups' cadence.
  *
  *     ./gradlew :app:atdApi35DebugAndroidTest       # one device, one module
- *     ./gradlew ciGroupDebugAndroidTest             # fast lane, every opted-in module (per push)
- *     ./gradlew compatGroupDebugAndroidTest         # newest lane, every opted-in module (monthly)
+ *     ./gradlew ciGroupDebugAndroidTest             # CI phone group, every opted-in module
+ *     ./gradlew compatGroupDebugAndroidTest         # compatibility phone group, every opted-in module
  *     ./gradlew allDevicesDebugAndroidTest          # every device, every opted-in module
  *
  * Opt in per module (`id("billionbeers.android.managed.device")`) rather than applying this from
@@ -70,15 +68,12 @@ fun ManagedDevices.configureBillionBeersDevices(testedAbiForHost: String) {
         testedAbi = testedAbiForHost
     }
 
-    // The recurring phone lanes are groups so their device sets can change here without editing CI.
+    // Workflows own cadence; these groups define only the recurring phone device sets.
 
-    // Every push and PR. Measured on a GitHub runner: ~1m for both modules.
     groups.create("ci") {
         targetDevices.add(fastLane)
     }
 
-    // Monthly only (.github/workflows/weekly-compat.yml). Measured at ~3m45s, of which 2m28s is
-    // just booting the full image - which is why it is not on the per-push path.
     groups.create("compat") {
         targetDevices.add(newest)
     }
