@@ -91,7 +91,14 @@ fun BrandTabRow(
   selectedTabIndex: Int,
   modifier: Modifier = Modifier,
   tabs: @Composable () -> Unit,
-) = TabRow(selectedTabIndex = selectedTabIndex, modifier = modifier, tabs = tabs)
+) =
+  SecondaryTabRow(
+    selectedTabIndex = selectedTabIndex,
+    modifier = modifier,
+    containerColor = TabRowDefaults.primaryContainerColor,
+    contentColor = TabRowDefaults.primaryContentColor,
+    tabs = tabs,
+  )
 
 @Composable
 fun BrandTab(
