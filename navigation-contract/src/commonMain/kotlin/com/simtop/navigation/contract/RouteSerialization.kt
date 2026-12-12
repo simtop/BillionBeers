@@ -16,25 +16,23 @@ fun decodeRoute(payload: String): PortableRoute {
   val value = routeJson.parseToJsonElement(payload)
   val route = value.jsonObject
   val legacyType = route["type"]?.jsonPrimitive?.content
-  val compatibleType =
+  val replacementType =
     when (legacyType) {
       "beers_list" -> "com.simtop.navigation.BeersList"
       "favorites" -> "com.simtop.navigation.Favorites"
       "beers_search" -> "com.simtop.navigation.BeersSearch"
       "saved_filter_presets" -> "com.simtop.navigation.SavedFilterPresets"
       "beer_browse" -> "com.simtop.navigation.BeerBrowse"
-      "beer_browse_selection" -> "beer_browse_selection"
       "beer_detail" -> "com.simtop.navigation.BeerDetail"
-      else -> legacyType
+      else -> null
     }
   val compatibleValue =
-    if (compatibleType == legacyType) value
-    else {
+    replacementType?.let { type ->
       buildJsonObject {
         route.forEach { (key, element) ->
-          put(key, if (key == "type") JsonPrimitive(compatibleType!!) else element)
+          put(key, if (key == "type") JsonPrimitive(type) else element)
         }
       }
-    }
+    } ?: value
   return routeJson.decodeFromJsonElement(PortableRoute.serializer(), compatibleValue)
 }
