@@ -2,9 +2,11 @@ package com.simtop.navigation.contract
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.SerializationException
 
 class RouteContractTest {
 
@@ -23,6 +25,36 @@ class RouteContractTest {
       )
 
     routes.forEach { route -> assertEquals(route, decodeRoute(encodeRoute(route))) }
+  }
+
+  @Test
+  fun `legacy short route names migrate to current routes`() {
+    val legacyPayloads =
+      listOf(
+        """{"type":"beers_list"}""" to PortableRoute.BeersList,
+        """{"type":"favorites"}""" to PortableRoute.Favorites,
+        """{"type":"beers_search"}""" to PortableRoute.BeersSearch,
+        """{"type":"saved_filter_presets"}""" to PortableRoute.SavedFilterPresets,
+        """{"type":"beer_browse"}""" to PortableRoute.BeerBrowse,
+        """{"type":"beer_detail","beerId":"42"}""" to PortableRoute.BeerDetail("42"),
+      )
+
+    legacyPayloads.forEach { (payload, route) -> assertEquals(route, decodeRoute(payload)) }
+  }
+
+  @Test
+  fun `browse selection keeps its current discriminator`() {
+    val route = PortableRoute.BeerBrowseSelection(BrowseCategory.Style("ipa", "IPA"))
+    val payload = encodeRoute(route)
+
+    assertTrue(payload.contains("\"type\":\"beer_browse_selection\""))
+    assertEquals(route, decodeRoute(payload))
+  }
+
+  @Test
+  fun `missing and unknown route names remain invalid`() {
+    assertFailsWith<SerializationException> { decodeRoute("{}") }
+    assertFailsWith<SerializationException> { decodeRoute("""{"type":"future_route"}""") }
   }
 
   @Test
