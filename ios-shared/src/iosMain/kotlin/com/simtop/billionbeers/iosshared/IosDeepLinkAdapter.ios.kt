@@ -8,7 +8,7 @@ internal suspend fun resolveIosDeepLink(
   urlString: String,
   repository: BeersRepository,
 ): PortableRoute? {
-  val url = NSURL(string = urlString) ?: return null
+  val url = NSURL.URLWithString(urlString) ?: return null
   val pathSegments =
     url.pathComponents
       ?.mapNotNull { component -> component as? String }

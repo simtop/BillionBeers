@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(
+  androidx.compose.ui.ExperimentalComposeUiApi::class,
+  kotlin.js.ExperimentalWasmJsInterop::class,
+)
 
 package com.simtop.billionbeers.web
 
@@ -29,7 +32,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -459,7 +462,7 @@ private fun WebImage(
 private fun WebImagePlaceholder(description: String?, modifier: Modifier) {
   Box(
     modifier.semantics {
-      if (description == null) invisibleToUser() else contentDescription = description
+      if (description == null) hideFromAccessibility() else contentDescription = description
     },
     contentAlignment = Alignment.Center,
   ) {
