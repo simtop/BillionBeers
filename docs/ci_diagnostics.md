@@ -36,6 +36,11 @@ ios-*` target and links native test reports when available. It never creates ins
 screenshot failure sections. `CI Gate` is shown as a consequence
 when another job failed, but a standalone gate failure remains visible.
 
+When Gradle reports an HTTP 429 immediately after a failed Maven Central request, the comment
+identifies the rate limit. Check for additional failures before retrying an affected job once.
+Dependency verification errors take precedence. A cancelled job with an empty step list gets
+separate guidance because the job data alone cannot explain the cancellation.
+
 Only artifacts relevant to failed steps are linked. Available JUnit reports supply bounded exact
 class/test identifiers and failure details. Build/setup errors and missing reports link to the
 failed job log without guessing a test assertion or claiming that comparison images exist.
