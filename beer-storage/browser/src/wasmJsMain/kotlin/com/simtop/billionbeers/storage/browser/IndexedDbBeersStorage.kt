@@ -28,8 +28,54 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+private enum class IndexedDbReadOperation(val wireName: String) {
+  BeerById("readBeerById"),
+  Beers("readBeers"),
+  PagingState("readPaging"),
+  Presets("readPresets"),
+  PagingCount("countPaging"),
+  BeerCount("count"),
+}
+
+private enum class IndexedDbMutationOperation(
+  val wireName: String,
+  val refreshSnapshotAfterMutation: Boolean = false,
+) {
+  InsertAll("insertAll"),
+  CacheBeersForDetail("cacheBeersForDetail"),
+  InsertPage("insertPage"),
+  UpsertAvailability("upsertAvailability"),
+  UpsertFavorite("upsertFavorite"),
+  SavePreset("savePreset", refreshSnapshotAfterMutation = true),
+  RenamePreset("renamePreset", refreshSnapshotAfterMutation = true),
+  DeletePreset("deletePreset", refreshSnapshotAfterMutation = true),
+  DeleteAll("deleteAll"),
+}
+
 @JsFun("""
 (name, version, operation, payload) => new Promise((resolve, reject) => {
+  const operationDefinitions = {
+    readBeerById: {mode: 'readonly', stores: ['beers']},
+    readBeers: {mode: 'readonly', stores: ['beers']},
+    readPaging: {mode: 'readonly', stores: ['paging_state']},
+    readPresets: {mode: 'readonly', stores: ['filter_presets']},
+    countPaging: {mode: 'readonly', stores: ['paging_state']},
+    count: {mode: 'readonly', stores: ['beers']},
+    insertAll: {mode: 'readwrite', stores: ['beers']},
+    cacheBeersForDetail: {mode: 'readwrite', stores: ['beers']},
+    insertPage: {mode: 'readwrite', stores: ['beers', 'paging_state']},
+    upsertAvailability: {mode: 'readwrite', stores: ['beers']},
+    upsertFavorite: {mode: 'readwrite', stores: ['beers']},
+    savePreset: {mode: 'readwrite', stores: ['filter_presets']},
+    renamePreset: {mode: 'readwrite', stores: ['filter_presets']},
+    deletePreset: {mode: 'readwrite', stores: ['filter_presets']},
+    deleteAll: {mode: 'readwrite', stores: ['beers', 'paging_state']},
+  };
+  if (!Object.prototype.hasOwnProperty.call(operationDefinitions, operation)) {
+    reject(new Error('Unknown IndexedDB operation: ' + operation));
+    return;
+  }
+  const definition = operationDefinitions[operation];
   const request = indexedDB.open(name, version);
   let openSettled = false;
   const failOpen = (error) => {
@@ -53,12 +99,7 @@ import kotlinx.serialization.json.Json
     openSettled = true;
     const db = request.result;
     db.onversionchange = () => db.close();
-    const readOnly = ['readBeers', 'readBeerById', 'readFavorites', 'readPaging', 'readPresets', 'countPaging', 'count'].includes(operation);
-    const stores = operation === 'readPaging' || operation === 'countPaging' ? ['paging_state'] :
-      operation === 'readPresets' || operation === 'savePreset' || operation === 'renamePreset' || operation === 'deletePreset' ? ['filter_presets'] :
-      operation === 'count' || operation === 'readBeers' || operation === 'readBeerById' || operation === 'readFavorites' ? ['beers'] :
-      operation === 'cacheBeersForDetail' ? ['beers'] :
-      operation === 'deleteAll' ? ['beers', 'paging_state'] : ['beers', 'paging_state'];
+    const stores = definition.stores;
     let tx = null;
     let beers = null;
     let paging = null;
@@ -78,7 +119,7 @@ import kotlinx.serialization.json.Json
       reject(error || new Error('IndexedDB operation failed'));
     };
     try {
-      tx = db.transaction(stores, readOnly ? 'readonly' : 'readwrite');
+      tx = db.transaction(stores, definition.mode);
       beers = stores.includes('beers') ? tx.objectStore('beers') : null;
       paging = stores.includes('paging_state') ? tx.objectStore('paging_state') : null;
       presets = stores.includes('filter_presets') ? tx.objectStore('filter_presets') : null;
@@ -94,10 +135,10 @@ import kotlinx.serialization.json.Json
         const request = beers.get(payload);
         request.onsuccess = () => finishRead(request.result || null);
         request.onerror = () => fail(request.error);
-      } else if (operation === 'readBeers' || operation === 'readFavorites') {
+      } else if (operation === 'readBeers') {
         const request = beers.getAll();
         request.onsuccess = () => {
-          const rows = operation === 'readFavorites' ? request.result.filter(row => row.isFavorite) : request.result;
+          const rows = request.result;
           rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
           finishRead(rows);
         };
@@ -337,6 +378,8 @@ import kotlinx.serialization.json.Json
           }
         };
         pagingRequest.onerror = () => fail(pagingRequest.error);
+      } else {
+        fail(new Error('Unsupported IndexedDB operation: ' + operation));
       }
     } catch (error) { fail(error); }
   };
@@ -545,7 +588,9 @@ class IndexedDbBeersStorage(
   override fun observeBeers(): Flow<List<StoredBeer>> = initializedFlow(beersState)
 
   override suspend fun getBeerById(id: String): StoredBeer? =
-    read("readBeerById", id).takeUnless { it == "null" }?.let { json.decodeFromString<BeerRecord>(it).toStored() }
+    read(IndexedDbReadOperation.BeerById, id)
+      .takeUnless { it == "null" }
+      ?.let { json.decodeFromString<BeerRecord>(it).toStored() }
 
   override fun observeCatalogBeers(): Flow<List<StoredBeer>> = initializedFlow(catalogBeersState)
 
@@ -558,11 +603,14 @@ class IndexedDbBeersStorage(
   }
 
   override suspend fun insertAll(beers: List<StoredBeer>) {
-    mutate("insertAll", json.encodeToString(beers.map(::toRecord)))
+    mutate(IndexedDbMutationOperation.InsertAll, json.encodeToString(beers.map(::toRecord)))
   }
 
   override suspend fun cacheBeersForDetail(beers: List<StoredBeer>) {
-    mutate("cacheBeersForDetail", json.encodeToString(beers.map(::toRecord)))
+    mutate(
+      IndexedDbMutationOperation.CacheBeersForDetail,
+      json.encodeToString(beers.map(::toRecord)),
+    )
   }
 
   override suspend fun insertPage(
@@ -573,7 +621,7 @@ class IndexedDbBeersStorage(
     pageKey: Int?,
   ) {
     mutate(
-      "insertPage",
+      IndexedDbMutationOperation.InsertPage,
       json.encodeToString(
         InsertPagePayload(beers.map(::toRecord), surface, nextKey, totalCount, pageKey)
       ),
@@ -581,21 +629,23 @@ class IndexedDbBeersStorage(
   }
 
   override suspend fun getPagingState(surface: String): StoredPagingState? =
-    read("readPaging", surface).takeUnless { it == "null" }?.let { json.decodeFromString<PagingRecord>(it).toStored() }
+    read(IndexedDbReadOperation.PagingState, surface)
+      .takeUnless { it == "null" }
+      ?.let { json.decodeFromString<PagingRecord>(it).toStored() }
 
-  override suspend fun countPagingStates(): Int = read("countPaging", "0").toInt()
+  override suspend fun countPagingStates(): Int = read(IndexedDbReadOperation.PagingCount).toInt()
 
   override suspend fun upsertAvailability(beer: StoredBeer) {
-    mutate("upsertAvailability", json.encodeToString(toRecord(beer)))
+    mutate(IndexedDbMutationOperation.UpsertAvailability, json.encodeToString(toRecord(beer)))
   }
 
   override suspend fun upsertFavorite(beer: StoredBeer) {
-    mutate("upsertFavorite", json.encodeToString(toRecord(beer)))
+    mutate(IndexedDbMutationOperation.UpsertFavorite, json.encodeToString(toRecord(beer)))
   }
 
   override suspend fun saveFilterPreset(preset: StoredFilterPreset) {
     validatePreset(preset)
-    mutate("savePreset", json.encodeToString(preset.toRecord()), refreshAfter = true)
+    mutate(IndexedDbMutationOperation.SavePreset, json.encodeToString(preset.toRecord()))
   }
 
   override suspend fun renameFilterPreset(id: String, name: String, updatedAt: Long) {
@@ -606,22 +656,21 @@ class IndexedDbBeersStorage(
     }
     require(updatedAt >= 0L) { "Saved filter preset timestamp must not be negative" }
     mutate(
-      "renamePreset",
+      IndexedDbMutationOperation.RenamePreset,
       json.encodeToString(RenamePresetPayload(id, name, updatedAt)),
-      refreshAfter = true,
     )
   }
 
   override suspend fun deleteFilterPreset(id: String) {
     require(id.isNotBlank()) { "Saved filter preset id must not be blank" }
-    mutate("deletePreset", id, refreshAfter = true)
+    mutate(IndexedDbMutationOperation.DeletePreset, id)
   }
 
   override suspend fun deleteAll() {
-    mutate("deleteAll", "null")
+    mutate(IndexedDbMutationOperation.DeleteAll, "null")
   }
 
-  override suspend fun count(): Int = read("count", "0").toInt()
+  override suspend fun count(): Int = read(IndexedDbReadOperation.BeerCount).toInt()
 
   override suspend fun countCatalogEntries(): Int {
     initialized.await()
@@ -640,13 +689,13 @@ class IndexedDbBeersStorage(
     scope.coroutineContext.cancel()
   }
 
-  private suspend fun mutate(operation: String, payload: String, refreshAfter: Boolean = false) {
+  private suspend fun mutate(operation: IndexedDbMutationOperation, payload: String) {
     initialized.await()
     writeMutex.withLock {
       check(!closed) { "IndexedDbBeersStorage is closed" }
       val mutation = json.decodeFromString<MutationRecord>(execute(operation, payload))
       if (mutation.presetCapacityReached) throw FilterPresetCapacityReachedException()
-      if (refreshAfter) refresh() else applyMutation(mutation)
+      if (operation.refreshSnapshotAfterMutation) refresh() else applyMutation(mutation)
       liveStorages[databaseName]
         ?.filter { it !== this && !it.closed }
         ?.forEach { peer -> peer.scope.launch { peer.refresh() } }
@@ -654,14 +703,21 @@ class IndexedDbBeersStorage(
     }
   }
 
-  private suspend fun read(operation: String, payload: String): String {
+  private suspend fun read(operation: IndexedDbReadOperation, payload: String = ""): String {
     initialized.await()
+    return readFromDatabase(operation, payload)
+  }
+
+  private suspend fun readFromDatabase(operation: IndexedDbReadOperation, payload: String): String {
     check(!closed) { "IndexedDbBeersStorage is closed" }
     return execute(operation, payload)
   }
 
-  private suspend fun execute(operation: String, payload: String): String =
-    executeIndexedDb(databaseName, DATABASE_VERSION, operation, payload).await().toString()
+  private suspend fun execute(operation: IndexedDbReadOperation, payload: String): String =
+    executeIndexedDb(databaseName, DATABASE_VERSION, operation.wireName, payload).await().toString()
+
+  private suspend fun execute(operation: IndexedDbMutationOperation, payload: String): String =
+    executeIndexedDb(databaseName, DATABASE_VERSION, operation.wireName, payload).await().toString()
 
   private fun <T> initializedFlow(state: MutableStateFlow<List<T>>): Flow<List<T>> =
     flow {
@@ -693,7 +749,9 @@ class IndexedDbBeersStorage(
   private suspend fun refresh() {
     refreshMutex.withLock {
       if (closed) return
-      val records = json.decodeFromString<List<BeerRecord>>(execute("readBeers", ""))
+      val records = json.decodeFromString<List<BeerRecord>>(
+        readFromDatabase(IndexedDbReadOperation.Beers, "")
+      )
       val beers = records.map(BeerRecord::toStored)
       val catalogIds = records.filter(BeerRecord::isInCatalog).mapTo(mutableSetOf(), BeerRecord::id)
       val positions = records.mapNotNull { row ->
@@ -701,7 +759,9 @@ class IndexedDbBeersStorage(
         val index = row.catalogIndex ?: return@mapNotNull null
         row.id to CatalogPosition(page, index)
       }.toMap()
-      val presets = json.decodeFromString<List<PresetRecord>>(execute("readPresets", "")).map(PresetRecord::toStored)
+      val presets = json.decodeFromString<List<PresetRecord>>(
+        readFromDatabase(IndexedDbReadOperation.Presets, "")
+      ).map(PresetRecord::toStored)
       publishSnapshot(beers, presets, catalogIds, positions)
     }
   }
