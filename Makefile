@@ -541,7 +541,7 @@ dependency-guard-baseline: ## Re-baseline the dependency graph after an intentio
 dependency-guard-baseline-unverified: ## Re-baseline after reviewing an intentional coordinate change; bypasses dependency verification.
 	$(GRADLE_RUNNER) --dependency-verification off :app:dependencyGuardBaseline
 
-check-gradle-compatibility-flags: ## Probe whether AGP/Kotlin compatibility properties can be removed.
+check-gradle-compatibility-flags: ## Check debug assembly, release dependencies and minification with current AGP defaults.
 	@bash scripts/check-gradle-compatibility-flags.sh
 
 # The task set mirrors every root-build task CI executes plus assembleDebug for local builds - the

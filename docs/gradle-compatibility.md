@@ -39,31 +39,29 @@ Update this inventory with any relevant Gradle, AGP, Detekt, AndroidX, Kotlin or
 upgrade. A clean warning report is a release criterion for moving to Gradle 10, not a reason to
 suppress warnings.
 
-## AGP/Kotlin compatibility properties
+## AGP defaults
 
-`gradle.properties` retains five AGP/Kotlin compatibility settings while the project moves through
-the AGP 9 migration: two built-in-Kotlin coexistence suppressions, `android.uniquePackageNames=false`,
-`android.dependency.useConstraints=false` and `android.r8.strictFullModeForKeepRules=false`. Each
-comment names the owning tool and the behavior that must be exercised before removing it.
+On AGP 9.2.1 and Kotlin 2.4.21 the build configures without the two Kotlin coexistence
+suppressions. Debug assembly uses the default namespace checks. The release runtime dependency
+report was identical with AGP dependency constraints enabled, and the minified smoke variant
+builds with strict R8 keep rules.
 
-Run the reproducible removal probe with:
+Run the Android compatibility checks with the supported wrapper or set `GRADLE_COMMAND` to
+the Gradle executable under evaluation.
 
 ```text
 make check-gradle-compatibility-flags
 ```
 
-The probe copies the checkout to a temporary directory, removes one logical exception at a time,
-and exercises the relevant behavior: full-graph configuration, debug assembly, release dependency
-resolution or minified release-smoke assembly. A passing probe demonstrates build compatibility on
-the current toolchain; it does not by itself approve a changed dependency graph or prove every
-future Kotlin/AGP combination. The monthly forward-compatibility workflow runs the same probe with
-both the supported wrapper and Gradle nightly.
+The command assembles the debug app, checks the release runtime graph against the committed
+Dependency Guard baseline and assembles the minified smoke variant. Run `make release-smoke`
+to verify the minified app on a managed device.
 
 ## Automated forward-compatibility check
 
 `.github/workflows/weekly-build-tool-compat.yml` runs monthly and on demand. Each matrix lane
-configures the full project, runs convention-plugin contract tests, and exercises the compatibility
-flag removal probe. It preserves those phase logs separately and checks their combined output. The
+configures the full project, runs convention-plugin contract tests, and runs the Android compatibility
+checks. It preserves those phase logs separately and checks their combined output. The
 nightly lane is intentionally outside the required PR gate: it is an early signal for Gradle/AGP
 changes, not a claim that nightly is a supported release. All invocations use strict dependency
 verification and `--warning-mode all`; `scripts/check-gradle-warnings.sh` fails on new Gradle
