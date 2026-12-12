@@ -17,11 +17,12 @@ internal fun classifySharedAppWidth(width: Dp): SharedAppWidthClass =
     else -> SharedAppWidthClass.Expanded
   }
 
-internal fun shouldShowNavigationRail(width: Dp, route: PortableRoute): Boolean =
-  classifySharedAppWidth(width) == SharedAppWidthClass.Expanded &&
-    (route == PortableRoute.BeersList ||
-      route == PortableRoute.Favorites ||
-      route == PortableRoute.SavedFilterPresets)
+internal fun shouldShowNavigationRail(
+  width: Dp,
+  route: PortableRoute,
+  navigationRoutes: List<PortableRoute>,
+): Boolean =
+  classifySharedAppWidth(width) == SharedAppWidthClass.Expanded && route in navigationRoutes
 
 internal data class ExpandedCatalogDetailPanes(val catalog: ListEntry, val detail: DetailEntry)
 

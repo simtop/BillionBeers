@@ -26,11 +26,16 @@ class SharedAppLayoutPolicyTest {
 
   @Test
   fun usesNavigationRailForExpandedTopLevelDestinations() {
-    assertFalse(shouldShowNavigationRail(839.dp, PortableRoute.BeersList))
-    assertTrue(shouldShowNavigationRail(840.dp, PortableRoute.BeersList))
-    assertTrue(shouldShowNavigationRail(1000.dp, PortableRoute.Favorites))
-    assertTrue(shouldShowNavigationRail(1000.dp, PortableRoute.SavedFilterPresets))
-    assertFalse(shouldShowNavigationRail(1000.dp, PortableRoute.BeersSearch))
+    val navigationRoutes =
+      listOf(PortableRoute.BeersList, PortableRoute.Favorites, PortableRoute.SavedFilterPresets)
+
+    assertFalse(shouldShowNavigationRail(839.dp, PortableRoute.BeersList, navigationRoutes))
+    assertTrue(shouldShowNavigationRail(840.dp, PortableRoute.BeersList, navigationRoutes))
+    assertTrue(shouldShowNavigationRail(1000.dp, PortableRoute.Favorites, navigationRoutes))
+    assertTrue(
+      shouldShowNavigationRail(1000.dp, PortableRoute.SavedFilterPresets, navigationRoutes)
+    )
+    assertFalse(shouldShowNavigationRail(1000.dp, PortableRoute.BeersSearch, navigationRoutes))
   }
 
   @Test
