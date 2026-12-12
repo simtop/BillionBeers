@@ -184,6 +184,10 @@ jobs:
             echo "Gradle failed before Spotless ran. Inspect dependency preparation; Format Fix hits the same blocker." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          if ! grep -Fq "following files had format violations" "$RUNNER_TEMP/spotless-check.log"; then
+            echo "Spotless did not report format violations. Inspect the failed Gradle step before running Format Fix." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "### 🎨 Formatting Check Failed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Run the **Format Fix** workflow against this branch to auto-apply Spotless and push a fix commit:" >> $GITHUB_STEP_SUMMARY

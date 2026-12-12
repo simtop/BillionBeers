@@ -212,6 +212,20 @@ class RenderCiPrCommentTest(unittest.TestCase):
                       log + "\nDependency verification failed for configuration ':app'"):
             self.assertNotEqual(excerpt, MODULE.error_excerpt(other))
 
+    def test_spotless_hint_command_is_not_a_verification_failure(self):
+        log = ("> Could not GET 'https://repo.maven.apache.org/maven2/plugin.pom'.\n"
+               "> Received status code 429 from server: Too Many Requests\n"
+               '##[group]Run if grep -Fq "Dependency verification failed" "$log"; then\n'
+               'if grep -Fq "Dependency verification failed" "$log"; then\n')
+        error = MODULE.error_excerpt(log)
+        body = render([job("Repository Checks", "Run Spotless Check",
+                           diagnostics={"Run Spotless Check": {"error": error}})])
+        self.assertIn("HTTP 429", body)
+        self.assertNotIn("make format", body)
+        self.assertNotIn("failed verification", body)
+        self.assertIn("Dependency verification failed", MODULE.error_excerpt(
+            log + "> Dependency verification failed for configuration ':app'"))
+
     def test_rate_limit_does_not_hide_failed_tests(self):
         failure = dict(module=":example", classname="ExampleTest", name="fails", kind="failure",
                        detail="expected 1", location="Example.kt:2")

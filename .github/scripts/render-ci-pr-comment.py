@@ -111,7 +111,8 @@ def error_excerpt(log: str) -> str:
             return line[:700]
     # Resolution can print several lines of dependent projects before the underlying error.
     for line in lines:
-        if "Dependency verification failed" in line:
+        # The next step's echoed grep command can share the last second of this step.
+        if line.lstrip("> ").removeprefix("##[error]").startswith("Dependency verification failed"):
             return line[:700]
     for request, response in zip(lines, lines[1:]):
         if (re.match(r"^> Could not (?:GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/", request)
