@@ -74,11 +74,16 @@ jobs:
             --console=plain 2>&1 | tee gradle-build-tool-compat-convention-test.log
           GRADLE_COMMAND="$GRADLE_COMMAND" bash scripts/check-gradle-compatibility-flags.sh \
             2>&1 | tee gradle-build-tool-compat-flags-probe.log
-          cat \
-            gradle-build-tool-compat-help.log \
-            gradle-build-tool-compat-convention-test.log \
-            gradle-build-tool-compat-flags-probe.log > "$WARNING_LOG"
-          bash scripts/check-gradle-warnings.sh "$WARNING_LOG"
+          logs=(
+            gradle-build-tool-compat-help.log
+            gradle-build-tool-compat-convention-test.log
+            gradle-build-tool-compat-flags-probe.log
+          )
+          cat "${logs[@]}" > "$WARNING_LOG"
+          for log in "${logs[@]}"; do
+            echo "Checking $log"
+            bash scripts/check-gradle-warnings.sh "$log"
+          done
 
       - name: Archive build-tool compatibility log
         if: always()

@@ -16,8 +16,9 @@ deprecation remains in that run.
 The compatibility workflow reports only top-level Gradle `--warning-mode all` deprecation headers.
 Kotlin compiler diagnostics (`w:` lines) are a separate inventory. The parser preserves header line
 numbers, excludes the stacktrace hint and fails closed on unknown headers, unreadable input or parser
-errors. The monthly workflow retains the help, convention-test and compatibility-probe logs
-separately, then checks their combined log.
+errors. The monthly workflow checks the help, convention-test and Android compatibility logs
+individually so output from one phase cannot hide an empty or blank log from another.
+It also archives the combined log.
 
 The remaining allowlisted headers were traced on the supported wrapper with
 `-Dorg.gradle.deprecation.trace=true`, or were reproduced in the wider configuration run:
@@ -61,7 +62,7 @@ to verify the minified app on a managed device.
 
 `.github/workflows/weekly-build-tool-compat.yml` runs monthly and on demand. Each matrix lane
 configures the full project, runs convention-plugin contract tests, and runs the Android compatibility
-checks. It preserves those phase logs separately and checks their combined output. The
+checks. It checks each phase log separately. The
 nightly lane is intentionally outside the required PR gate: it is an early signal for Gradle/AGP
 changes, not a claim that nightly is a supported release. All invocations use strict dependency
 verification and `--warning-mode all`; `scripts/check-gradle-warnings.sh` fails on new Gradle
