@@ -80,6 +80,7 @@ fun BeersSearchScreen(
   onSaveQuery: suspend (String, BeersQuery) -> Boolean,
   viewModel: BeersSearchViewModel = metroViewModel(),
 ) {
+  val online by viewModel.online.collectAsStateWithLifecycle()
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,6 +103,7 @@ fun BeersSearchScreen(
     styles = uiState.styles,
     selectedStyle = uiState.selectedStyle,
     activeQuery = uiState.activeQuery,
+    offline = online == false,
     onStyleChange = viewModel::onStyleSelected,
     onRetryStyles = viewModel::retryStyles,
     onResetFilters = viewModel::onResetFilters,
@@ -133,6 +135,7 @@ fun BeersSearchContent(
   styles: CommonUiState<List<BeerStyle>> = CommonUiState.Empty,
   selectedStyle: BeerStyle? = null,
   activeQuery: BeersQuery = BeersQuery(),
+  offline: Boolean = false,
   onStyleChange: (String?) -> Unit = {},
   onRetryStyles: () -> Unit = {},
   onResetFilters: () -> Unit = {},
@@ -223,6 +226,13 @@ fun BeersSearchContent(
             BrandText(stringResource(PresentationUtilsR.string.clear_filters))
           }
         }
+      }
+      if (offline) {
+        BrandText(
+          stringResource(PresentationUtilsR.string.search_cached_only),
+          modifier = Modifier.padding(horizontal = BillionBeersTheme.spacing.medium),
+          style = BillionBeersTheme.typography.labelLarge,
+        )
       }
       val resultCount = (viewState as? CommonUiState.Success)?.data?.items?.size ?: 0
       Box(Modifier.weight(1f)) {

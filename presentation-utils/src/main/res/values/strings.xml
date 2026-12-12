@@ -64,4 +64,5 @@
     <string name="clear_filters">Clear filters</string>
     <string name="onboarding_favorite_hint">Like this one? Tap the heart to keep it in Favorites.</string>
     <string name="onboarding_got_it">Got it</string>
+    <string name="search_cached_only">Offline · Searching cached beers only</string>
 </resources>

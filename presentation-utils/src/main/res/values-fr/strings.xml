@@ -66,4 +66,5 @@
     <string name="clear_filters">Effacer les filtres</string>
     <string name="onboarding_favorite_hint">Cette bière vous plaît ? Touchez le cœur pour la garder dans vos favoris.</string>
     <string name="onboarding_got_it">Compris</string>
+    <string name="search_cached_only">Hors ligne · Recherche limitée aux bières en cache</string>
 </resources>

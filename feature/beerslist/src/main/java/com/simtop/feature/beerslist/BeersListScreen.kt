@@ -107,6 +107,7 @@ fun BeersListScreen(
 ) {
   val rawState by viewModel.beerListViewState.collectAsStateWithLifecycle()
   val query by viewModel.query.collectAsStateWithLifecycle()
+  val online by viewModel.online.collectAsStateWithLifecycle()
   val activeQuery by viewModel.activeQuery.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -137,6 +138,7 @@ fun BeersListScreen(
     },
     searchQuery = query,
     activeSearchQuery = activeQuery.search,
+    offline = online == false,
     onSearchQueryChange = viewModel::onQueryChange,
     onSearchSubmit = viewModel::submitSearch,
     onScrollToBottom = { viewModel.onScrollToBottom() },
@@ -167,6 +169,7 @@ fun BeersListContent(
   searchQuery: String = "",
   onSearchQueryChange: (String) -> Unit = {},
   activeSearchQuery: String? = null,
+  offline: Boolean = false,
   onSearchSubmit: () -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -238,6 +241,13 @@ fun BeersListContent(
         modifier = Modifier.padding(horizontal = BillionBeersTheme.spacing.medium),
       )
 
+      if (offline && activeSearchQuery != null) {
+        BrandText(
+          stringResource(PresentationUtilsR.string.search_cached_only),
+          modifier = Modifier.padding(horizontal = BillionBeersTheme.spacing.medium),
+          style = BillionBeersTheme.typography.labelLarge,
+        )
+      }
       SharedBeersListContent(
         viewState = viewState,
         beerRow = { beer -> ComposeBeersListItem(beer = beer, onClick = onBeerClick) },

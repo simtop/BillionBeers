@@ -50,6 +50,8 @@ class ThemeTest {
           "Tertiary container" to
             (colors.material.onTertiaryContainer to colors.material.tertiaryContainer),
           "Error" to (colors.material.onError to colors.material.error),
+          "Error on surface" to (colors.error to colors.surface),
+          "Error on background" to (colors.error to colors.background),
           "Error container" to (colors.material.onErrorContainer to colors.material.errorContainer),
           "Inverse surface" to (colors.material.inverseOnSurface to colors.material.inverseSurface),
           "Fixed" to (colors.material.onPrimaryFixedVariant to colors.material.primaryFixedDim),

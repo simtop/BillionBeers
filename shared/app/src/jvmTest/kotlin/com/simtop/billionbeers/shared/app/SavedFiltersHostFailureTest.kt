@@ -22,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -175,6 +177,7 @@ class SavedFiltersHostFailureTest {
     val preset = fixture.presets.value.single()
     showShell(fixture, PortableRoute.SavedFilterPresets)
 
+    onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
     action(preset, "Rename").performClick()
     editor(preset).performTextReplacement("Recovered name")
     action(preset, "Rename").performClick()
@@ -193,6 +196,7 @@ class SavedFiltersHostFailureTest {
 
     val renamed = fixture.presets.value.single()
     fixture.savedFilterPresetsRepository.mutationFails = true
+    onNodeWithTag("saved-filter-${renamed.id}").performTouchInput { swipeLeft() }
     action(renamed, "Delete").performClick()
     onNodeWithText("Could not update saved filters").assertIsDisplayed()
     runOnIdle {

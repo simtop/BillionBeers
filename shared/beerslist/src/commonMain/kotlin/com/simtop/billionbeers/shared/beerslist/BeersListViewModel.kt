@@ -8,9 +8,13 @@ import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.CatalogCacheStatus
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
 import com.simtop.billionbeers.domain.repositories.BeersRepository
+import com.simtop.billionbeers.shared.presentation.cachedSearch
 import com.simtop.billionbeers.shared.presentation.toCommonUiErrorState
 import com.simtop.core.core.CommonUiErrorKey
 import com.simtop.core.core.CommonUiState
+import com.simtop.core.core.CoroutineDispatcherProvider
+import com.simtop.core.core.DefaultCoroutineDispatcherProvider
+import com.simtop.core.core.NetworkStatus
 import com.simtop.core.core.PagedListReducer
 import com.simtop.core.core.PagedListUiModel
 import com.simtop.core.core.Pager
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -41,7 +46,11 @@ import kotlinx.coroutines.launch
 open class BeersListViewModel(
   private val beersRepository: BeersRepository,
   private val beersPagerFactory: BeersPagerFactory,
+  private val dispatchers: CoroutineDispatcherProvider = DefaultCoroutineDispatcherProvider(),
+  networkStatus: NetworkStatus = NetworkStatus { flowOf(true) },
 ) : ViewModel() {
+
+  val online = networkStatus.online().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
   // Created here so paging state lives and dies with this screen; the app-scoped repository stays a
   // stateless data accessor.
@@ -77,10 +86,22 @@ open class BeersListViewModel(
 
   @OptIn(ExperimentalCoroutinesApi::class)
   private val searchState =
-    activeQuery
-      .flatMapLatest { criteria ->
-        if (criteria.search == null) flowOf(SearchResult(criteria, CommonUiState.Empty))
-        else searchFlow(criteria)
+    combine(activeQuery, online, ::Pair)
+      .flatMapLatest { (criteria, connected) ->
+        searchPager = null
+        when {
+          criteria.search == null -> flowOf(SearchResult(criteria, CommonUiState.Empty))
+          connected == null -> flowOf(SearchResult(criteria, CommonUiState.Loading))
+          connected -> searchFlow(criteria)
+          else ->
+            beersRepository.cachedSearch(criteria).flowOn(dispatchers.default).map {
+              SearchResult(
+                criteria,
+                if (it is CommonUiState.Success && it.data.items.isEmpty()) CommonUiState.Empty
+                else it,
+              )
+            }
+        }
       }
       .stateIn(
         viewModelScope,

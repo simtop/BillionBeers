@@ -26,6 +26,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @OptIn(ExperimentalTestApi::class)
 class SavedFiltersLayoutTest {
   @Test
+  fun swipeRevealsAndClosesActionsWithoutMutatingThePreset() = runSkikoComposeUiTest {
+    val fixture = Fixture()
+    val first = fixture.initialPresets.first()
+    showContent(fixture, savedFilterStrings("Rename", "Delete"))
+    val row = onNodeWithTag("saved-filter-${first.id}")
+    action(first, "Rename").assertDoesNotExist()
+    action(first, "Delete").assertDoesNotExist()
+    row.performTouchInput { swipeLeft() }
+    action(first, "Delete").assertIsDisplayed()
+    row.performTouchInput { swipeRight() }
+    action(first, "Delete").assertDoesNotExist()
+    onNode(
+        androidx.compose.ui.test.hasContentDescription("Rename, Delete") and
+          hasAnyAncestor(hasTestTag("saved-filter-${first.id}"))
+      )
+      .performClick()
+    action(first, "Rename").assertIsDisplayed()
+    runOnIdle { assertEquals(fixture.initialPresets, fixture.presets.value) }
+  }
+
+  @Test
   fun allTenPresetsRemainUsableAtCompactWidthWithLargeText() {
     verifyAllActions(savedFilterStrings("Rename", "Delete"), "english")
   }
@@ -64,6 +88,7 @@ class SavedFiltersLayoutTest {
       showContent(fixture, strings)
       val first = fixture.initialPresets.first()
       scrollTo(fixture, first)
+      onNodeWithTag("saved-filter-${first.id}").performTouchInput { swipeLeft() }
       action(first, strings.savedFilters.rename).performClick()
       editor(first).performTextReplacement("Unsaved draft")
       action(first, strings.savedFilters.rename).performClick()
@@ -91,6 +116,7 @@ class SavedFiltersLayoutTest {
       val first = fixture.initialPresets.first()
 
       scrollTo(fixture, first)
+      onNodeWithTag("saved-filter-${first.id}").performTouchInput { swipeLeft() }
       action(first, strings.savedFilters.rename).performClick()
       editor(first).performTextReplacement("Renamed while waiting")
       action(first, strings.savedFilters.rename).performClick()
@@ -119,6 +145,7 @@ class SavedFiltersLayoutTest {
       }
       fixture.initialPresets.forEach { preset ->
         scrollTo(fixture, preset)
+        onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
         action(preset, strings.savedFilters.rename)
           .assertIsDisplayed()
           .assertHeightIsAtLeast(48.dp)
@@ -129,6 +156,7 @@ class SavedFiltersLayoutTest {
           .performTextReplacement("Renamed ${preset.name}")
         action(preset, strings.savedFilters.rename).performClick()
         action(preset, "Renamed ${preset.name}").assertIsDisplayed()
+        onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
         action(preset, strings.savedFilters.delete)
           .assertIsDisplayed()
           .assertHeightIsAtLeast(48.dp)

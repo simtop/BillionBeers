@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
 import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.shared.beerslist.BeersListViewModel as SharedBeersListViewModel
+import com.simtop.core.core.CoroutineDispatcherProvider
+import com.simtop.core.core.NetworkStatus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -16,6 +18,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 class BeersListViewModel(
   beersRepository: BeersRepository,
   beersPagerFactory: BeersPagerFactory,
-) : SharedBeersListViewModel(beersRepository, beersPagerFactory)
+  networkStatus: NetworkStatus,
+  dispatchers: CoroutineDispatcherProvider,
+) : SharedBeersListViewModel(beersRepository, beersPagerFactory, dispatchers, networkStatus)
 
 typealias BeersListEvent = com.simtop.billionbeers.shared.beerslist.BeersListEvent

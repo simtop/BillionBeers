@@ -4,6 +4,8 @@ import android.content.Context
 import com.simtop.core.BuildConfig
 import com.simtop.core.core.EnvironmentConfig
 import com.simtop.core.core.NetworkFaultController
+import com.simtop.core.core.NetworkStatus
+import com.simtop.core.network.AndroidNetworkStatus
 import com.simtop.core.network.NetworkFaultInterceptor
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
@@ -17,6 +19,10 @@ import okhttp3.logging.HttpLoggingInterceptor
 
 @ContributesTo(AppScope::class)
 interface NetworkingModule {
+
+  @Provides
+  fun networkStatus(@ApplicationContext context: Context): NetworkStatus =
+    AndroidNetworkStatus(context)
 
   companion object {
     private const val HTTP_CACHE_SIZE_BYTES = 5L * 1024 * 1024

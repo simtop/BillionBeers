@@ -87,10 +87,9 @@ declines is a better signal than a token-refresh interceptor with no token behin
 
 ## Consequences
 
-- **`ACCESS_NETWORK_STATE` is not requested by the app.** No file under any `src/` touches
-  `ConnectivityManager` or `NetworkCapabilities`, and the explicit manifest declaration was removed
-  after manifest-merger inspection showed it came only from the app manifest. The connectivity-aware
-  retry this ADR declines therefore does not leave an unused permission in the shipped app.
+- Android uses `ACCESS_NETWORK_STATE` to switch an active search between cached records and
+  the full API when validated internet access changes. Reconnection starts a fresh query.
+  Ordinary request failures still require explicit retry. There is no polling or backoff.
 - **No `google-services.json` is a property to protect, not an accident.** Adding Firebase would
   make a public template require a private file to build. Any future integration must survive its
   absence.

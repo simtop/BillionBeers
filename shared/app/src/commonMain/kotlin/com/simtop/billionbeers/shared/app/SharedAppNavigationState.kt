@@ -109,6 +109,7 @@ internal class FavoritesEntry(
 }
 
 internal class SearchEntry(
+  repository: BeersRepository,
   id: Long,
   catalogMetadataRepository: BeerCatalogMetadataRepository,
   pagerFactory: BeersPagerFactory,
@@ -117,7 +118,13 @@ internal class SearchEntry(
   ViewModelSharedAppEntry<BeersSearchViewModel>(
     id = id,
     route = PortableRoute.BeersSearch,
-    viewModel = BeersSearchViewModel(coroutineDispatcher, pagerFactory, catalogMetadataRepository),
+    viewModel =
+      BeersSearchViewModel(
+        coroutineDispatcher,
+        pagerFactory,
+        catalogMetadataRepository,
+        repository,
+      ),
   ) {
   val listState = LazyListState()
 }
@@ -301,7 +308,13 @@ internal class SharedAppNavigationState(
       PortableRoute.BeersList -> ListEntry(nextId(), repository, pagerFactory)
       PortableRoute.Favorites -> FavoritesEntry(nextId(), repository)
       PortableRoute.BeersSearch ->
-        SearchEntry(nextId(), catalogMetadataRepository, pagerFactory, coroutineDispatcher)
+        SearchEntry(
+          repository,
+          nextId(),
+          catalogMetadataRepository,
+          pagerFactory,
+          coroutineDispatcher,
+        )
       PortableRoute.SavedFilterPresets -> SavedFiltersEntry(nextId(), savedFilterPresetsRepository)
       PortableRoute.BeerBrowse -> BrowseHomeEntry(nextId(), catalogMetadataRepository)
       is PortableRoute.BeerBrowseSelection ->
