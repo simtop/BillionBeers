@@ -325,6 +325,44 @@ class IndexedDbBeersStorageBrowserTest {
   }
 
   @Test
+  fun deleteAllClearsBeersAndBookmarksButPreservesPresetsAcrossReopen() = runTest {
+    val databaseName = "billionbeers-delete-all-${hashCode()}"
+    val writer = IndexedDbBeersStorage(databaseName)
+    val peer = IndexedDbBeersStorage(databaseName)
+    val beer = storedBeer("delete-all-beer")
+    val preset = StoredFilterPreset("delete-all-preset", "IPAs", "ipa", "style-1", null, 1L)
+
+    try {
+      writer.awaitReady()
+      writer.insertPage(listOf(beer), "catalog:en", nextKey = 2, totalCount = 1)
+      writer.saveFilterPreset(preset)
+      assertEquals(1, peer.count())
+      assertEquals(1, peer.countPagingStates())
+      assertEquals(listOf(preset), peer.observeSavedFilterPresets().first { it == listOf(preset) })
+
+      writer.deleteAll()
+
+      assertEquals(0, peer.count())
+      assertEquals(0, peer.countPagingStates())
+      assertEquals(listOf(preset), peer.observeSavedFilterPresets().first { it == listOf(preset) })
+    } finally {
+      writer.close()
+      peer.close()
+    }
+
+    val reopened = IndexedDbBeersStorage(databaseName)
+    try {
+      reopened.awaitReady()
+      assertEquals(0, reopened.count())
+      assertEquals(null, reopened.getPagingState("catalog:en"))
+      assertEquals(listOf(preset), reopened.observeSavedFilterPresets().first())
+    } finally {
+      reopened.deleteFilterPreset(preset.id)
+      reopened.close()
+    }
+  }
+
+  @Test
   fun liveInstancesObserveCommittedUpdatesAndDeletion() = runTest {
     val databaseName = "billionbeers-peer-${hashCode()}"
     val beer = StoredBeer(
