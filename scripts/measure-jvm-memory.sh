@@ -82,8 +82,8 @@ stop_all_daemons() {
 # property, so it is passed with -P; if a future plugin version stops honouring that, the daemon
 # would quietly keep its old heap and every row below would be identical. Read the requested -Xmx
 # back off the running process instead of trusting that it applied.
-# Guards against the whole run being meaningless. Two earlier versions of this check were wrong in
-# instructive ways, so it now verifies the ARTIFACT rather than the process:
+# Two earlier versions of this check were wrong in instructive ways, so it now verifies the
+# ARTIFACT rather than the process:
 #
 #   1. `pgrep -f PATTERN -l` matches nothing on macOS - options must precede the pattern - so it
 #      reported "no daemon" while one was running with exactly the requested heap.
