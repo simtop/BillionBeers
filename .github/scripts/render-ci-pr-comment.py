@@ -23,6 +23,7 @@ def load_script(name: str):
 SUMMARY = load_script("summarize-test-failures")
 MARKER = "<!-- billionbeers-ci:diagnosis -->"
 BAD = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+MAVEN_RATE_LIMIT = "Maven Central rate limited a dependency request (HTTP 429)."
 SKIKO_LOOKUP_ERROR = "Cannot determine the version of Skiko for Compose"
 # Step names, not lane names: the unit lane also owns architecture and coverage checks.
 # command, relevant artifacts, optional JUnit mode
@@ -112,6 +113,10 @@ def error_excerpt(log: str) -> str:
     for line in lines:
         if "Dependency verification failed" in line:
             return line[:700]
+    for request, response in zip(lines, lines[1:]):
+        if (re.match(r"^> Could not (?:GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/", request)
+                and response.startswith("> Received status code 429 from server:")):
+            return MAVEN_RATE_LIMIT
     for line in lines:
         if SKIKO_LOOKUP_ERROR in line:
             return line.lstrip("> ")[:700]
@@ -215,7 +220,10 @@ def render(data: dict, run_url: str, repository: str, run_id: str) -> str:
         lines += [f"### {text(job.get('name', 'Unknown job'))}", ""]
         if job.get("carried_forward"):
             lines += [f"Unresolved result from attempt {job.get('run_attempt', '?')}; this job was not rerun. Open its original job log for details.", ""]
-        if job.get("conclusion") in {"cancelled", "timed_out"}:
+        no_steps = job.get("conclusion") == "cancelled" and job.get("steps") == []
+        if no_steps:
+            lines += ["GitHub recorded no steps for this cancelled job. Check the run for a superseding commit or runner interruption before rerunning.", ""]
+        elif job.get("conclusion") in {"cancelled", "timed_out"}:
             lines += [f"**{text(job['conclusion'])}** — not evidence of a test assertion failure. Inspect the job log and rerun the workflow as appropriate.", ""]
         for step in steps:
             name = step.get("name", "Unknown step")
@@ -225,11 +233,18 @@ def render(data: dict, run_url: str, repository: str, run_id: str) -> str:
             error = details.get("error", "")
             verification_error = "Dependency verification failed" in error
             skiko_lookup_error = error.startswith(SKIKO_LOOKUP_ERROR)
-            if name == "Run Spotless Check" and verification_error:
+            rate_limited = error == MAVEN_RATE_LIMIT and not details.get("failures")
+            if rate_limited:
+                lines += [MAVEN_RATE_LIMIT, ""]
+                if data.get("run_attempt", 1) == 1:
+                    lines += ["Wait before retrying the affected job once on the same commit.", ""]
+                else:
+                    lines += ["Inspect dependency resolution and prior attempts before another retry.", ""]
+            elif name == "Run Spotless Check" and verification_error:
                 lines += ["Gradle failed verification before formatting could run. Inspect dependency preparation; Format Fix hits the same blocker.", ""]
             elif command and not skiko_lookup_error:
                 lines += [f"**Reproduce:** {SUMMARY.inline_code(command)}", ""]
-            if error:
+            if error and not rate_limited:
                 lines += [SUMMARY.inline_code(error), ""]
             if skiko_lookup_error:
                 lines += ["Retry the failed job once. If the lookup fails again, inspect Gradle dependency resolution for this Compose version.", ""]
@@ -238,13 +253,13 @@ def render(data: dict, run_url: str, repository: str, run_id: str) -> str:
                 lines += ["**Failed tests:**", "", *SUMMARY.failure_lines(failures[:8], include_detail=True), ""]
                 if len(failures) > 8:
                     lines += [f"_{len(failures) - 8} more failures in the report._", ""]
-            elif mode and not skiko_lookup_error and not job.get("carried_forward") and job.get("conclusion") == "failure":
+            elif mode and not rate_limited and not skiko_lookup_error and not job.get("carried_forward") and job.get("conclusion") == "failure":
                 lines += ["No failed testcase was found in the available reports. The failed step's log is authoritative; missing XML alone does not establish the cause.", ""]
             if details.get("unreadable"):
                 lines += ["_Some test reports could not be parsed; the available results may be incomplete._", ""]
             if details.get("unavailable"):
                 lines += ["_Some diagnostic evidence is unavailable; use the job log below._", ""]
-        if not steps:
+        if not steps and not no_steps:
             lines += [f"Job conclusion: **{text(job.get('conclusion', 'unknown'))}**. Failed-step details are unavailable.", ""]
         url = job.get("html_url", run_url)
         lines += [f"[Open failing job and log]({url})", ""]

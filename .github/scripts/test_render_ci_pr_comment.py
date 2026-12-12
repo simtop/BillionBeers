@@ -194,6 +194,42 @@ class RenderCiPrCommentTest(unittest.TestCase):
         self.assertIn("Unresolved reference", excerpt)
         self.assertNotIn("--stacktrace", excerpt)
 
+    def test_maven_rate_limit_after_long_gradle_context(self):
+        log = ("* What went wrong:\n" + "Required by project ':app'\n" * 10
+               + "2026-12-12T12:15:38Z   > Could not GET 'https://repo.maven.apache.org/maven2/plugin.pom'.\n"
+               + "2026-12-12T12:15:39Z      > Received status code 429 from server: Too Many Requests")
+        excerpt = MODULE.error_excerpt(log)
+        for step in ("Run Android Lint", "Run Unit Tests", "Run instrumented tests on the managed devices"):
+            failed = job(step=step, diagnostics={step: {"error": excerpt}})
+            body = render([failed])
+            self.assertIn("Maven Central", body)
+            self.assertIn("HTTP 429", body)
+            self.assertIn("retrying the affected job once", body)
+            self.assertNotIn("retrying the affected job once", render([failed], run_attempt=2))
+            self.assertNotIn("Reproduce", body)
+            self.assertNotIn("No failed testcase", body)
+        for other in (log.replace("apache.org/", "apache.org.example/"), log.replace("429", "503"),
+                      log + "\nDependency verification failed for configuration ':app'"):
+            self.assertNotEqual(excerpt, MODULE.error_excerpt(other))
+
+    def test_rate_limit_does_not_hide_failed_tests(self):
+        failure = dict(module=":example", classname="ExampleTest", name="fails", kind="failure",
+                       detail="expected 1", location="Example.kt:2")
+        body = render([job(diagnostics={"Run Unit Tests": {
+            "error": MODULE.MAVEN_RATE_LIMIT, "failures": [failure]}})])
+        self.assertIn("ExampleTest", body)
+        self.assertIn("make test", body)
+        self.assertNotIn("retrying the affected job once", body)
+
+    def test_cancelled_job_with_no_steps_does_not_infer_a_cause(self):
+        failed = job(name="Native Tests (Apple)", conclusion="cancelled")
+        failed["steps"] = []
+        body = render([failed, job("CI Gate")])
+        self.assertIn("GitHub recorded no steps", body)
+        self.assertIn(failed["html_url"], body)
+        self.assertNotIn("Failed step", body)
+        self.assertNotIn("GitHub recorded no steps", render([job(conclusion="cancelled")]))
+
     def test_skiko_lookup_after_long_gradle_context_gets_dependency_guidance(self):
         skiko = "Cannot determine the version of Skiko for Compose '1.12.2'"
         log = "* What went wrong:\n" + "Required by project ':app'\n" * 10 + f"> {skiko}\n"
