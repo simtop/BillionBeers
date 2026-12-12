@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package com.simtop.billionbeers.web
 
 import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
