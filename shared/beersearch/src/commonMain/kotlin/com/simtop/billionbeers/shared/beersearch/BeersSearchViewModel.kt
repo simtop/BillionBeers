@@ -8,10 +8,13 @@ import com.simtop.billionbeers.domain.models.BeerStyle
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
+import com.simtop.billionbeers.domain.repositories.BeersRepository
+import com.simtop.billionbeers.shared.presentation.cachedSearch
 import com.simtop.billionbeers.shared.presentation.toCommonUiErrorState
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.CoroutineDispatcherProvider
 import com.simtop.core.core.Either
+import com.simtop.core.core.NetworkStatus
 import com.simtop.core.core.PagedListReducer
 import com.simtop.core.core.PagedListUiModel
 import com.simtop.core.core.Pager
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -39,26 +43,40 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
+data class SearchInput(
+  val query: String = "",
+  val styleId: String? = null,
+  val styleName: String? = null,
+)
+
 open class BeersSearchViewModel(
   private val coroutineDispatcher: CoroutineDispatcherProvider,
   private val beersPagerFactory: BeersPagerFactory,
   private val catalogMetadataRepository: BeerCatalogMetadataRepository,
-  initialQuery: String = "",
-  initialStyleId: String? = null,
+  private val repository: BeersRepository,
+  networkStatus: NetworkStatus = NetworkStatus { flowOf(true) },
+  initial: SearchInput = SearchInput(),
 ) : ViewModel() {
 
-  private val queryText = MutableStateFlow(initialQuery)
+  val online = networkStatus.online().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+  private val queryText = MutableStateFlow(initial.query)
 
-  private val selectedStyleId = MutableStateFlow(initialStyleId)
+  private val selectedStyleId = MutableStateFlow(initial.styleId)
 
   private val _styles = MutableStateFlow<CommonUiState<List<BeerStyle>>>(CommonUiState.Loading)
   private val styles: StateFlow<CommonUiState<List<BeerStyle>>> = _styles.asStateFlow()
 
+  private val restoredStyle =
+    initial.styleId?.let { id ->
+      initial.styleName?.let { name -> BeerStyle(id, name) }
+    }
+
   private val selectedStyle: StateFlow<BeerStyle?> =
     combine(selectedStyleId, styles) { id, state ->
         (state as? CommonUiState.Success)?.data?.firstOrNull { it.id == id }
+          ?: restoredStyle?.takeIf { it.id == id }
       }
-      .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+      .stateIn(viewModelScope, SharingStarted.Eagerly, restoredStyle)
 
   private var currentPager: Pager<Beer, FetchBeersError>? = null
 
@@ -68,26 +86,38 @@ open class BeersSearchViewModel(
   @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
   private val searchResults: StateFlow<SearchResults> =
     merge(
-        flowOf(effectiveQuery(initialQuery, initialStyleId)),
+        flowOf(effectiveQuery(initial.query, initial.styleId)),
         queryText.map(String::trim).debounce(DEBOUNCE_MILLIS).distinctUntilChanged().map { term ->
           effectiveQuery(term, selectedStyleId.value)
         },
         selectedStyleId.drop(1).map { styleId -> effectiveQuery(queryText.value, styleId) },
       )
       .distinctUntilChanged()
-      .transformLatest { query ->
+      .combine(online) { query, connected -> query to connected }
+      .transformLatest { (query, connected) ->
+        currentPager = null
         if (!query.isActive()) {
-          currentPager = null
           emit(SearchResults(query, CommonUiState.Empty))
         } else {
           emit(SearchResults(query, CommonUiState.Loading))
-          emitAll(searchFlow(query).map { SearchResults(query, it) })
+          val results =
+            when (connected) {
+              null -> return@transformLatest
+              true -> searchFlow(query)
+              false ->
+                selectedStyle.flatMapLatest { style ->
+                  repository
+                    .cachedSearch(query, style?.takeIf { it.id == query.styleId }?.name)
+                    .flowOn(coroutineDispatcher.default)
+                }
+            }
+          emitAll(results.map { SearchResults(query, it) })
         }
       }
       .stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        SearchResults(effectiveQuery(initialQuery, initialStyleId), CommonUiState.Empty),
+        SearchResults(effectiveQuery(initial.query, initial.styleId), CommonUiState.Empty),
       )
 
   val uiState: StateFlow<BeersSearchUiState> =
@@ -110,14 +140,21 @@ open class BeersSearchViewModel(
         viewModelScope,
         SharingStarted.Eagerly,
         BeersSearchUiState(
-          query = initialQuery,
-          selectedStyleId = initialStyleId,
-          activeQuery = effectiveQuery(initialQuery, initialStyleId),
+          query = initial.query,
+          selectedStyleId = initial.styleId,
+          selectedStyle = restoredStyle,
+          activeQuery = effectiveQuery(initial.query, initial.styleId),
         ),
       )
 
   init {
-    retryStyles()
+    viewModelScope.launch {
+      online.collect { connected ->
+        if (connected == true && styles.value !is CommonUiState.Success) retryStyles()
+        if (connected == false && styles.value is CommonUiState.Loading)
+          _styles.value = CommonUiState.Empty
+      }
+    }
   }
 
   open fun onQueryChange(text: String) {

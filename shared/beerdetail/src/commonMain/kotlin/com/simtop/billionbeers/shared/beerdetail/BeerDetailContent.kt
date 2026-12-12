@@ -366,10 +366,11 @@ private fun BeerAvailabilityAction(
   BrandExtendedFloatingActionButton(
     onClick = onToggle,
     containerColor =
-      if (available) BillionBeersTheme.colorScheme.primary else BillionBeersTheme.colorScheme.error,
+      if (available) BillionBeersTheme.colorScheme.primary
+      else BillionBeersTheme.colorScheme.surfaceVariant,
     contentColor =
       if (available) BillionBeersTheme.colorScheme.onPrimary
-      else BillionBeersTheme.colorScheme.onError,
+      else BillionBeersTheme.colorScheme.onSurfaceVariant,
     modifier =
       modifier.semantics {
         role = Role.Button

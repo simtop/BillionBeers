@@ -4,7 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import com.simtop.billionbeers.testing.MainDispatcherExtension
 import com.simtop.billionbeers.testing.domain.FakeBeersPagerFactory
 import com.simtop.billionbeers.testing.domain.FakeBeersRepository
+import com.simtop.core.core.NetworkStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -27,6 +29,8 @@ class BeersSearchViewModelAdapterTest {
           coroutineDispatcher = mainDispatcher.dispatcherProvider,
           beersPagerFactory = FakeBeersPagerFactory(repository),
           catalogMetadataRepository = repository,
+          repository = repository,
+          networkStatus = NetworkStatus { flowOf(true) },
           savedStateHandle = savedStateHandle,
         )
 
@@ -48,6 +52,8 @@ class BeersSearchViewModelAdapterTest {
           coroutineDispatcher = mainDispatcher.dispatcherProvider,
           beersPagerFactory = FakeBeersPagerFactory(repository),
           catalogMetadataRepository = repository,
+          repository = repository,
+          networkStatus = NetworkStatus { flowOf(true) },
           savedStateHandle = savedStateHandle,
         )
 

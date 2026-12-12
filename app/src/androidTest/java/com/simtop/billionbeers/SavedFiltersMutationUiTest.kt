@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.pressBack
@@ -218,6 +220,7 @@ class SavedFiltersMutationUiTest {
     ActivityScenario.launch(MainActivity::class.java).useWithFailureScreenshot {
       openSavedFilters()
       val draft = "Renamed IPA"
+      composeTestRule.onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
       rowAction(preset, renameLabel).performClick()
       editor(preset).performTextReplacement(draft)
       rowAction(preset, renameLabel).performClick()
@@ -242,6 +245,7 @@ class SavedFiltersMutationUiTest {
   fun renameEditorRemainsSingleLineWhenTextContainsNewline() {
     ActivityScenario.launch(MainActivity::class.java).useWithFailureScreenshot {
       openSavedFilters()
+      composeTestRule.onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
       rowAction(preset, renameLabel).performClick()
       editor(preset).performTextReplacement("First line\nSecond line")
 
@@ -259,6 +263,7 @@ class SavedFiltersMutationUiTest {
 
     ActivityScenario.launch(MainActivity::class.java).useWithFailureScreenshot {
       openSavedFilters()
+      composeTestRule.onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
       rowAction(preset, deleteLabel).performClick()
 
       composeTestRule.onNodeWithText(failureMessage).assertIsDisplayed()

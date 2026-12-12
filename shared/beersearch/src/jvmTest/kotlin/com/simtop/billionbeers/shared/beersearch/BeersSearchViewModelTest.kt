@@ -10,9 +10,11 @@ import com.simtop.billionbeers.testing.domain.FakeBeersPagerFactory
 import com.simtop.billionbeers.testing.domain.FakeBeersRepository
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
+import com.simtop.core.core.NetworkStatus
 import com.simtop.core.core.PagedListUiModel
 import com.simtop.core.core.PagingState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -41,9 +43,63 @@ class BeersSearchViewModelTest {
       coroutineDispatcher = mainDispatcher.dispatcherProvider,
       beersPagerFactory = fakeFactory,
       catalogMetadataRepository = fakeRepository,
-      initialQuery = initialQuery,
-      initialStyleId = initialStyleId,
+      repository = fakeRepository,
+      initial = SearchInput(initialQuery, initialStyleId),
     )
+
+  @Test
+  fun `restored offline search uses cached style name without requesting metadata`() =
+    runTest(mainDispatcher.testDispatcher) {
+      val ipa = Beer.empty.copy(name = "Pale IPA", styleName = "IPA")
+      fakeRepository.setBeers(listOf(ipa, ipa.copy(id = "2", styleName = "Lager")))
+      val vm =
+        BeersSearchViewModel(
+          mainDispatcher.dispatcherProvider,
+          fakeFactory,
+          fakeRepository,
+          fakeRepository,
+          NetworkStatus { MutableStateFlow(false) },
+          SearchInput("pale", "1", "IPA"),
+        )
+      runCurrent()
+      expectThat(vm.uiState.value.viewState)
+        .isEqualTo(CommonUiState.Success(PagedListUiModel(items = listOf(ipa))))
+      expectThat(fakeRepository.beerStylesCallCount).isEqualTo(0)
+      expectThat(fakeFactory.createdQueries).isEmpty()
+    }
+
+  @Test
+  fun `disconnect preserves style and reconnect runs the full combined search once`() =
+    runTest(mainDispatcher.testDispatcher) {
+      val online = MutableStateFlow(true)
+      val ipa = Beer.empty.copy(name = "Pale IPA", styleName = "IPA")
+      fakeRepository.setBeers(
+        listOf(ipa, ipa.copy(id = "2", name = "Pale Lager", styleName = "Lager"))
+      )
+      fakeRepository.beerStyles = Either.Right(listOf(BeerStyle("1", "IPA")))
+      val vm =
+        BeersSearchViewModel(
+          mainDispatcher.dispatcherProvider,
+          fakeFactory,
+          fakeRepository,
+          fakeRepository,
+          NetworkStatus { online },
+          initial = SearchInput("pale", "1"),
+        )
+      runCurrent()
+      online.value = false
+      runCurrent()
+      expectThat(vm.uiState.value.viewState)
+        .isEqualTo(CommonUiState.Success(PagedListUiModel(items = listOf(ipa))))
+      vm.onQueryChange("ipa")
+      advanceTimeBy(pastDebounce)
+      runCurrent()
+      expectThat(fakeFactory.createdQueries.size).isEqualTo(1)
+      online.value = true
+      runCurrent()
+      expectThat(fakeFactory.createdQueries.toList())
+        .isEqualTo(listOf(BeersQuery("pale", "1"), BeersQuery("ipa", "1")))
+    }
 
   @Test
   fun `rapid typing debounces into a single query`() =

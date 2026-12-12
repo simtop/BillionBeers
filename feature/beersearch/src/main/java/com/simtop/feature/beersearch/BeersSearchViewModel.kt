@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
+import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.shared.beersearch.BeersSearchEvent as SharedBeersSearchEvent
 import com.simtop.billionbeers.shared.beersearch.BeersSearchViewModel as SharedBeersSearchViewModel
+import com.simtop.billionbeers.shared.beersearch.SearchInput
 import com.simtop.core.core.CoroutineDispatcherProvider
+import com.simtop.core.core.NetworkStatus
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -17,13 +20,14 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 @AssistedInject
 class BeersSearchViewModel(
   coroutineDispatcher: CoroutineDispatcherProvider,
   beersPagerFactory: BeersPagerFactory,
+  networkStatus: NetworkStatus,
+  repository: BeersRepository,
   catalogMetadataRepository: BeerCatalogMetadataRepository,
   @Assisted private val savedStateHandle: SavedStateHandle,
 ) :
@@ -31,8 +35,14 @@ class BeersSearchViewModel(
     coroutineDispatcher = coroutineDispatcher,
     beersPagerFactory = beersPagerFactory,
     catalogMetadataRepository = catalogMetadataRepository,
-    initialQuery = savedStateHandle.get<String>(KEY_QUERY).orEmpty(),
-    initialStyleId = savedStateHandle.get<String>(KEY_STYLE_ID),
+    networkStatus = networkStatus,
+    repository = repository,
+    initial =
+      SearchInput(
+        query = savedStateHandle.get<String>(KEY_QUERY).orEmpty(),
+        styleId = savedStateHandle[KEY_STYLE_ID],
+        styleName = savedStateHandle[KEY_STYLE_NAME],
+      ),
   ) {
 
   @AssistedFactory
@@ -46,15 +56,19 @@ class BeersSearchViewModel(
   }
 
   init {
-    uiState.map { it.query }.onEach { savedStateHandle[KEY_QUERY] = it }.launchIn(viewModelScope)
     uiState
-      .map { it.selectedStyleId }
-      .onEach { savedStateHandle[KEY_STYLE_ID] = it }
+      .onEach { state ->
+        savedStateHandle[KEY_QUERY] = state.query
+        savedStateHandle[KEY_STYLE_ID] = state.selectedStyleId
+        savedStateHandle[KEY_STYLE_NAME] =
+          state.selectedStyle?.takeIf { it.id == state.selectedStyleId }?.name
+      }
       .launchIn(viewModelScope)
   }
 
   private companion object {
     const val KEY_QUERY = "search_query"
+    const val KEY_STYLE_NAME = "search_style_name"
     const val KEY_STYLE_ID = "search_style_id"
   }
 }

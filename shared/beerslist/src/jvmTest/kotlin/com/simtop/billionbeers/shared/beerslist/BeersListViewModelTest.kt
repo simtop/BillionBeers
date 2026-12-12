@@ -15,6 +15,7 @@ import com.simtop.core.core.CachePolicy
 import com.simtop.core.core.CommonUiErrorKey
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.FLOW_RETRY_DELAY_MILLIS
+import com.simtop.core.core.NetworkStatus
 import com.simtop.core.core.PagedListFooter
 import com.simtop.core.core.PagedListUiModel
 import com.simtop.core.core.Pager
@@ -23,6 +24,7 @@ import com.simtop.core.core.PagingState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -48,6 +50,40 @@ class BeersListViewModelTest {
     get() = mainDispatcher.testDispatcher
 
   private fun buildViewModel() = BeersListViewModel(fakeBeersRepository, fakeBeersPagerFactory)
+
+  @Test
+  fun `offline search observes detail records and reconnects only the latest query`() =
+    runTest(testDispatcher) {
+      val online = MutableStateFlow(false)
+      val vm =
+        BeersListViewModel(
+          fakeBeersRepository,
+          fakeBeersPagerFactory,
+          mainDispatcher.dispatcherProvider,
+          NetworkStatus { online },
+        )
+      vm.onQueryChange("lager")
+      vm.submitSearch()
+      runCurrent()
+      expectThat(vm.beerListViewState.value).isEqualTo(CommonUiState.Empty)
+      val beer = Beer.empty.copy(name = "Pale IPA")
+      fakeBeersRepository.cacheBeersForDetail(listOf(beer))
+      vm.onQueryChange("  ipa ")
+      vm.submitSearch()
+      runCurrent()
+      expectThat(vm.beerListViewState.value)
+        .isEqualTo(CommonUiState.Success(PagedListUiModel(items = listOf(beer))))
+      expectThat(fakeBeersPagerFactory.createdQueries.size).isEqualTo(0)
+      online.value = true
+      runCurrent()
+      expectThat(fakeBeersPagerFactory.createdQueries.toList()).isEqualTo(listOf(BeersQuery("ipa")))
+      online.value = false
+      runCurrent()
+      vm.onQueryChange("")
+      online.value = true
+      runCurrent()
+      expectThat(fakeBeersPagerFactory.createdQueries.size).isEqualTo(1)
+    }
 
   @Test
   fun `when onScrollToBottom is called, isLoadingNextPage should be true`() =

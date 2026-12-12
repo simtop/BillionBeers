@@ -1,6 +1,6 @@
 package com.simtop.billionbeers
 
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,12 +19,17 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simtop.billionbeers.core.designsystem.theme.BillionBeersTheme
@@ -70,6 +75,7 @@ class SavedFiltersLayoutTest {
     }
     initialPresets.forEach { preset ->
       scrollTo(preset)
+      compose.onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
       action(preset, renameLabel).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
       editor(preset)
         .assertIsDisplayed()
@@ -77,6 +83,7 @@ class SavedFiltersLayoutTest {
         .performTextReplacement("Renamed ${preset.name}")
       action(preset, renameLabel).performClick()
       action(preset, "Renamed ${preset.name}").assertIsDisplayed()
+      compose.onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
       action(preset, deleteLabel).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
     }
 
@@ -91,9 +98,12 @@ class SavedFiltersLayoutTest {
 
   @Test
   fun failedRenameKeepsItsDraftAfterScrollingAndReorderingAtLargeText() {
-    showContent(renameSucceeds = false)
+    // Keep the first editor offscreen when scrolling to the last compact row on tall devices.
+    showContent(renameSucceeds = false, height = 480.dp)
     val first = initialPresets.first()
     scrollTo(first)
+    compose.onNodeWithContentDescription("$renameLabel, $deleteLabel").assertDoesNotExist()
+    row(first).performTouchInput { longClick() }
     action(first, renameLabel).performClick()
     editor(first).performTextReplacement("Unsaved draft")
     action(first, renameLabel).performClick()
@@ -111,7 +121,7 @@ class SavedFiltersLayoutTest {
     }
   }
 
-  private fun showContent(renameSucceeds: Boolean = true) {
+  private fun showContent(renameSucceeds: Boolean = true, height: Dp = 640.dp) {
     compose.setContent {
       val density = LocalDensity.current.density
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
@@ -132,7 +142,7 @@ class SavedFiltersLayoutTest {
               presets = presets.filterNot { it.id == preset.id }
               true
             },
-            modifier = Modifier.width(320.dp).fillMaxHeight(),
+            modifier = Modifier.width(320.dp).height(height),
           )
         }
       }
