@@ -3,7 +3,22 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
-        gradlePluginPortal()
+
+        // The Plugin Portal publishes different POMs for these markers. Verification pins
+        // Maven Central's bytes, including when CI needs a fallback for a missing marker.
+        val kotlinMarkers = listOf("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.serialization")
+        if (System.getenv("BB_KOTLIN_PLUGIN_MIRROR") == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                content {
+                    kotlinMarkers.forEach { id -> includeModule(id, "$id.gradle.plugin") }
+                }
+            }
+        }
+        gradlePluginPortal {
+            content {
+                kotlinMarkers.forEach { id -> excludeModule(id, "$id.gradle.plugin") }
+            }
+        }
     }
 }
 plugins {
