@@ -42,12 +42,13 @@ concurrency:
   group: ${{ github.event_name == 'schedule' && format('weekly-master-ci-{0}', github.ref) || inputs.pull_request_number && format('full-pr-ci-{0}', inputs.pull_request_number) || github.event_name == 'push' && format('{0}-{1}-{2}', github.workflow, github.ref, github.sha) || format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# All Gradle jobs configure the same Kotlin DSL plugins in build-logic.
+env:
+  BB_KOTLIN_PLUGIN_MIRROR: 'true'
+
 jobs:
   format-check:
     name: Repository Checks
-    # Compare Kotlin plugin resolution with the unchanged unit and instrumented jobs.
-    env:
-      BB_KOTLIN_PLUGIN_MIRROR: 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Reject manual runs outside master
