@@ -45,6 +45,9 @@ concurrency:
 jobs:
   format-check:
     name: Repository Checks
+    # Compare Kotlin plugin resolution with the unchanged unit and instrumented jobs.
+    env:
+      BB_KOTLIN_PLUGIN_MIRROR: 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Reject manual runs outside master
@@ -430,6 +433,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: wrapper
+          # Only this job preserves unused entries when master saves its Gradle cache.
+          cache-cleanup: never
           cache-read-only: ${{ inputs.tested_sha != '' || github.ref_name != github.event.repository.default_branch }}
 
       - name: Make gradlew executable
