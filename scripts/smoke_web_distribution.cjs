@@ -131,7 +131,7 @@ function fixtureResponse(url) {
   };
 }
 
-function startServer() {
+function startServer(compressed) {
   const server = http.createServer((request, response) => {
     const requestPath = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
     if (!requestPath.startsWith(prefix)) {
@@ -144,13 +144,19 @@ function startServer() {
       response.writeHead(403).end();
       return;
     }
+    const contentType = file.endsWith('.js') ? 'application/javascript' :
+      file.endsWith('.wasm') ? 'application/wasm' : 'text/html; charset=utf-8';
+    if (compressed?.has(file)) {
+      const body = compressed.get(file);
+      response.writeHead(200, { 'content-type': contentType, 'content-encoding': 'gzip', 'content-length': body.length });
+      response.end(body);
+      return;
+    }
     fs.readFile(file, (error, contents) => {
       if (error) {
         response.writeHead(404).end();
         return;
       }
-      const contentType = file.endsWith('.js') ? 'application/javascript' :
-        file.endsWith('.wasm') ? 'application/wasm' : 'text/html; charset=utf-8';
       response.writeHead(200, { 'content-type': contentType });
       response.end(contents);
     });
@@ -540,11 +546,61 @@ async function closeServer(server) {
   await new Promise(resolve => server.close(resolve));
 }
 
-async function main() {
+async function measureCatalog(devtools, url, compressed) {
+  await devtools.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `localStorage.setItem('billionbeers.completed_introduction_ids', '["welcome"]')`,
+  });
+  await devtools.send('Page.navigate', { url: url + '#catalog' });
+  const label = 'Web Smoke Lager. Available';
+  const sample = await waitFor(devtools, `(() => {
+    if (location.hash !== '#catalog' || !${accessibilityNodesExpression()}.some(node => {
+      if (node.getAttribute('aria-label') !== ${JSON.stringify(label)}) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.width && rect.height && rect.top < innerHeight && rect.bottom > 0;
+    })) return null;
+    const catalogMs = Math.round(performance.now());
+    const assets = performance.getEntriesByType('resource')
+      .filter(entry => entry.name.startsWith(${JSON.stringify(url)}) && /\\.(js|wasm)$/.test(entry.name))
+      .map(entry => ({
+        file: decodeURIComponent(entry.name.slice(${url.length})),
+        gzipBytes: entry.encodedBodySize,
+        decodedBytes: entry.decodedBodySize,
+        responseEndMs: Math.round(entry.responseEnd),
+      }));
+    return { catalogMs, assets };
+  })()`, 30000);
+  if (!sample.assets.some(asset => asset.file.endsWith('.js')) ||
+      !sample.assets.some(asset => asset.file.endsWith('.wasm')) ||
+      sample.assets.some(asset => !asset.decodedBytes ||
+        asset.gzipBytes !== compressed.get(path.join(distribution, asset.file))?.length)) {
+    throw new Error('Missing or inconsistent JavaScript or Wasm transfer evidence');
+  }
+  await clickControl(devtools, label);
+  await waitForRouteContent(devtools, '#beer/web-smoke-1', 'Production smoke fixture.');
+  const lastResponseMs = Math.max(...sample.assets.map(asset => asset.responseEndMs));
+  return { ...sample, afterLastScriptOrWasmMs: sample.catalogMs - lastResponseMs };
+}
+
+async function measureStartup() {
+  const { gzipSync } = require('node:zlib');
+  const compressed = new Map();
+  for (const name of fs.readdirSync(distribution, { recursive: true })) {
+    if (/\.(html|js|wasm)$/.test(name)) {
+      const file = path.join(distribution, name);
+      compressed.set(file, gzipSync(fs.readFileSync(file), { level: 6 }));
+    }
+  }
+  const samples = [];
+  for (let i = 0; i < 5; i++) samples.push(await main(compressed));
+  const times = samples.map(sample => sample.catalogMs).sort((a, b) => a - b);
+  console.log(JSON.stringify({ network: 'unthrottled loopback', medianCatalogMs: times[Math.floor(times.length / 2)], samples }, null, 2));
+}
+
+async function main(compressed) {
   if (!fs.existsSync(path.join(distribution, 'index.html'))) {
     throw new Error(`Distribution entrypoint missing: ${distribution}`);
   }
-  const server = await startServer();
+  const server = await startServer(compressed);
   const port = server.address().port;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'billionbeers-web-smoke-'));
   const chrome = spawn(browser, [
@@ -608,6 +664,12 @@ async function main() {
     await devtools.send('Fetch.enable', { patterns: [{ urlPattern: 'https://brewbuddy.dev/*', requestStage: 'Request' }] });
     await devtools.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await devtools.send('Emulation.setUserAgentOverride', { userAgent: browserVersion.userAgent, acceptLanguage: 'en' });
+    if (compressed) {
+      const sample = await measureCatalog(devtools, `http://127.0.0.1:${port}${prefix}`, compressed);
+      await interceptor.drain();
+      if (errors.length) throw new Error(`Unexpected browser errors: ${errors.join('; ')}`);
+      return { browser: browserVersion.product, ...sample };
+    }
     await devtools.send('Page.navigate', { url: `http://127.0.0.1:${port}${prefix}#beer/web-smoke-1` });
     const coldMissingBeer = await verifyColdMissingBeer(devtools, requests, browserVersion);
     await verifyOnboardingReload(devtools);
@@ -764,7 +826,7 @@ async function main() {
   }
 }
 
-main().catch(error => {
+(process.argv[3] === '--startup' ? measureStartup() : main()).catch(error => {
   console.error(`Web production smoke failed: ${error.message}`);
   process.exitCode = 1;
 });

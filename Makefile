@@ -220,6 +220,11 @@ qa-test: ## Test portable QA behavior and project integration without an app bui
 web-smoke-test: ## Test browser-smoke transport completion and failure handling without a browser.
 	node --test scripts/test_web_smoke_devtools.cjs
 
+.PHONY: web-startup
+web-startup: ## Measure five cold catalog loads from the verified Web distribution.
+	python3 scripts/verify_web_release_artifacts.py --verify-packet "$(WEB_RELEASE_CONFIDENCE_DIR)"
+	WEB_SMOKE_BROWSER="$(WEB_SMOKE_BROWSER)" node scripts/smoke_web_distribution.cjs "$(WEB_RELEASE_CONFIDENCE_DIR)/distribution" --startup
+
 web-verify: web-smoke-test ## Run Web browser tests and verify the production static distribution.
 	rm -rf "$(WEB_RELEASE_CONFIDENCE_DIR)"
 	python3 scripts/test_verify_web_static.py
