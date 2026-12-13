@@ -47,8 +47,16 @@ class CheckGradleWarningsTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
+    def test_empty_and_blank_logs_fail_without_claiming_success(self) -> None:
+        for content in ("", "  \t\r\n\n"):
+            with self.subTest(content=content):
+                result = self.run_checker(self.write_log(content))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("no non-blank Gradle output", result.stdout)
+                self.assertNotIn("No Gradle deprecation warnings", result.stdout)
+
     def test_clean_log_is_accepted(self) -> None:
-        result = self.run_checker(self.write_log("BUILD SUCCESSFUL\n"))
+        result = self.run_checker(self.write_log("\nBUILD SUCCESSFUL\n"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("No Gradle deprecation warnings", result.stdout)
 

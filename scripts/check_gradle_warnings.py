@@ -21,9 +21,13 @@ STACKTRACE_HINT = "full stack trace of this deprecation warning"
 def read_warning_headers(log_path: Path) -> list[tuple[int, str]]:
     with log_path.open(encoding="utf-8") as log_file:
         warnings = []
+        has_output = False
         for line_number, raw_line in enumerate(log_file, start=1):
             line = raw_line.rstrip("\r\n")
             normalized = line.strip()
+            if not normalized:
+                continue
+            has_output = True
             if "deprecated" not in normalized.lower():
                 continue
             if STACKTRACE_HINT in normalized.lower():
@@ -38,6 +42,8 @@ def read_warning_headers(log_path: Path) -> list[tuple[int, str]]:
             if line[:1].isspace():
                 continue
             warnings.append((line_number, line))
+        if not has_output:
+            raise ValueError("no non-blank Gradle output")
         return warnings
 
 
@@ -53,7 +59,7 @@ def main(argv: list[str]) -> int:
 
     try:
         warnings = read_warning_headers(log_path)
-    except (OSError, UnicodeError) as error:
+    except (OSError, ValueError) as error:
         print(f"::error::Could not read Gradle warning log {log_path}: {error}")
         return 1
 
