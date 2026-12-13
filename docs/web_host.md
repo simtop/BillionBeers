@@ -50,6 +50,37 @@ The Makefile selects the configured Chromium-compatible browser (`CHROME_BIN`, o
 on the development machine). This verifies the Wasm browser task; it is not a claim of
 support for every browser or operating system.
 
+## Cold catalog startup
+
+Run `make web-verify` to build the current production packet, then `make web-startup`.
+The second command verifies the saved packet and prints its tree digest, five samples and
+the median. It measures the saved files even if the checkout has changed since the build.
+
+Each sample uses a fresh headless Chromium profile at 390 × 844 with SwiftShader. Only the
+welcome completion flag is seeded. The browser loads precompressed HTML, JavaScript and Wasm
+(gzip level 6) over unthrottled loopback. The API returns local fixtures. The timer starts at
+navigation, excluding browser launch. The smoke checks every 100 ms for the first visible fixture
+row, then clicks it and requires the expected detail content. A failed click invalidates the run.
+
+Resource Timing supplies encoded and decoded body sizes for the JavaScript and Wasm requests.
+The command checks the encoded sizes against the served bytes. Counts exclude headers, HTML,
+other resources and API responses. The interval after the last script or Wasm response includes
+remaining initialization, storage, rendering and polling. Compilation can overlap transfer.
+
+On 13 December 2026, tree `f137290e5d27b9dd5dcaf57a71aff70b20072daa18ce70fd2ecde66a6e2ff62b`
+on an Apple M1 Pro with macOS 26.5.1 and Brave reporting Chrome/157.0.8103.39 gave these results.
+
+| Measurement | Result |
+|---|---:|
+| JavaScript and two Wasm bodies, gzip | 5,088,979 bytes |
+| Same bodies, decoded | 14,672,495 bytes |
+| Catalog samples | 2,042, 2,035, 2,011, 1,947 and 2,003 ms |
+| Median time to catalog | 2,011 ms |
+| Median interval after the last script or Wasm response | 1,879 ms |
+
+Use this local baseline to compare changes under the same conditions. Deployed latency,
+server compression and first-time onboarding require separate measurements.
+
 ## Web release-confidence packet
 
 A successful `make web-verify` also creates
