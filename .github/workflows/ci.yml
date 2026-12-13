@@ -42,6 +42,10 @@ concurrency:
   group: ${{ github.event_name == 'schedule' && format('weekly-master-ci-{0}', github.ref) || inputs.pull_request_number && format('full-pr-ci-{0}', inputs.pull_request_number) || github.event_name == 'push' && format('{0}-{1}-{2}', github.workflow, github.ref, github.sha) || format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# All Gradle jobs configure the same Kotlin DSL plugins in build-logic.
+env:
+  BB_KOTLIN_PLUGIN_MIRROR: 'true'
+
 jobs:
   format-check:
     name: Repository Checks
@@ -430,6 +434,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: wrapper
+          # Only this job preserves unused entries when master saves its Gradle cache.
+          cache-cleanup: never
           cache-read-only: ${{ inputs.tested_sha != '' || github.ref_name != github.event.repository.default_branch }}
 
       - name: Make gradlew executable
