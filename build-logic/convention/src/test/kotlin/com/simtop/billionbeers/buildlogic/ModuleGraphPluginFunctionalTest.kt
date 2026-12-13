@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import groovy.json.JsonSlurper
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
+import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.Path
 import java.util.Properties
 import java.util.concurrent.CompletableFuture
@@ -19,7 +20,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.AnnotatedElementContext
+import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.api.io.TempDirDeletionStrategy
 
 class ModuleGraphPluginFunctionalTest {
 
@@ -97,7 +101,9 @@ class ModuleGraphPluginFunctionalTest {
   }
 
   @Test
-  fun `generated viewer responds to navigation filters and layout controls`() {
+  fun `generated viewer responds to navigation filters and layout controls`(
+    @TempDir(deletionStrategy = BrowserProfileCleanup::class) profile: Path,
+  ) {
     writeFixture()
     runner().withArguments("generateModuleGraph", "--stacktrace").build()
 
@@ -124,19 +130,39 @@ class ModuleGraphPluginFunctionalTest {
     }
     server.start()
     try {
-      checkViewer("http://127.0.0.1:${server.address.port}/#module=%3Aa&focus=1", result)
+      checkViewer("http://127.0.0.1:${server.address.port}/#module=%3Aa&focus=1", result, profile)
     } finally {
       server.stop(0)
     }
   }
 
-  private fun checkViewer(url: String, result: CompletableFuture<String>) {
+  // Chromium helpers can finish writing the profile after the parent process exits.
+  class BrowserProfileCleanup : TempDirDeletionStrategy {
+    override fun delete(
+      path: Path,
+      elementContext: AnnotatedElementContext,
+      extensionContext: ExtensionContext,
+    ): TempDirDeletionStrategy.DeletionResult {
+      val standard = TempDirDeletionStrategy.Standard.INSTANCE
+      var result = standard.delete(path, elementContext, extensionContext)
+      for (delayMillis in listOf(50L, 100L, 200L, 400L, 800L)) {
+        if (result.isSuccessful || result.failures().any { it.cause() !is DirectoryNotEmptyException }) {
+          return result
+        }
+        Thread.sleep(delayMillis)
+        result = standard.delete(path, elementContext, extensionContext)
+      }
+      return result
+    }
+  }
+
+  private fun checkViewer(url: String, result: CompletableFuture<String>, profile: Path) {
     val errors = testProjectDir.resolve("browser.log")
     val browser =
       ProcessBuilder(
           System.getenv("CHROME_BIN") ?: "google-chrome",
           "--headless=new",
-          "--user-data-dir=${testProjectDir.resolve("profile")}",
+          "--user-data-dir=$profile",
           "--window-size=1280,900",
           url,
         )
