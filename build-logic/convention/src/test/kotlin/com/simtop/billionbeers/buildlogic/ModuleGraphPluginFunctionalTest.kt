@@ -1,9 +1,13 @@
 package com.simtop.billionbeers.buildlogic
 
+import com.sun.net.httpserver.HttpServer
 import groovy.json.JsonSlurper
+import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.util.Properties
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -79,12 +83,6 @@ class ModuleGraphPluginFunctionalTest {
     val html = htmlPath.readText()
     val (cytoscapeVersion, cytoscapeJavascript) = resolvedCytoscapeAssets()
     assertTrue(html.contains("<script id=\"graph-data\" type=\"application/json\">$firstJson</script>"))
-    assertTrue(html.contains("id=\"module-search\""))
-    assertTrue(html.contains("id=\"transitive\""))
-    assertTrue(html.contains("id=\"focus\""))
-    assertTrue(html.contains("id=\"scope-filters\""))
-    assertTrue(html.contains("id=\"cycle-warning\""))
-    assertTrue(html.contains("selected.removeClass('hidden-by-filter').addClass('selected-node');"))
     assertTrue(html.contains("Cytoscape.js $cytoscapeVersion"))
     assertTrue(html.contains(cytoscapeJavascript))
     assertFalse(Regex("<script[^>]+src=").containsMatchIn(html))
@@ -96,6 +94,65 @@ class ModuleGraphPluginFunctionalTest {
     assertTrue(second.output.contains("Configuration cache entry reused."))
     assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateModuleGraph")?.outcome)
     assertEquals(firstJson, jsonPath.readText())
+  }
+
+  @Test
+  fun `generated viewer responds to navigation filters and layout controls`() {
+    writeFixture()
+    runner().withArguments("generateModuleGraph", "--stacktrace").build()
+
+    val checks = requireNotNull(javaClass.getResource("/module-graph-interactions.js")).readText()
+    // Expose the canvas model only in the served test copy. The report stays self-contained.
+    val page =
+      testProjectDir.resolve("build/reports/module-graph/index.html")
+        .readText()
+        .replaceFirst("const cy = cytoscape(", "const cy = window.testGraph = cytoscape(")
+        .replace("</body>", "<script>$checks</script></body>")
+        .toByteArray()
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/") { exchange ->
+      exchange.responseHeaders.set("Content-Type", "text/html; charset=utf-8")
+      exchange.sendResponseHeaders(200, page.size.toLong())
+      exchange.responseBody.use { it.write(page) }
+    }
+    val result = CompletableFuture<String>()
+    server.createContext("/result") { exchange ->
+      val message = exchange.requestBody.bufferedReader().use { it.readText() }
+      exchange.sendResponseHeaders(204, -1)
+      exchange.close()
+      result.complete(message)
+    }
+    server.start()
+    try {
+      checkViewer("http://127.0.0.1:${server.address.port}/#module=%3Aa&focus=1", result)
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  private fun checkViewer(url: String, result: CompletableFuture<String>) {
+    val errors = testProjectDir.resolve("browser.log")
+    val browser =
+      ProcessBuilder(
+          System.getenv("CHROME_BIN") ?: "google-chrome",
+          "--headless=new",
+          "--user-data-dir=${testProjectDir.resolve("profile")}",
+          "--window-size=1280,900",
+          url,
+        )
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectError(errors.toFile())
+        .start()
+    try {
+      browser.onExit().thenAccept { result.complete("Browser exited with code ${it.exitValue()}") }
+      val message = result.completeOnTimeout("Viewer timed out", 45, TimeUnit.SECONDS).join()
+      assertEquals("passed", message) {
+        if (message.startsWith("Error:")) message else errors.readText().takeLast(1500)
+      }
+    } finally {
+      browser.destroy()
+      if (!browser.waitFor(5, TimeUnit.SECONDS)) browser.destroyForcibly().waitFor()
+    }
   }
 
   @Test
