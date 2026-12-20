@@ -37,6 +37,7 @@ dependencies {
     // BeersMapper's constructor takes LanguageProvider/Logger from core-common.
     "implementation"(this.project(":core-common"))
     "androidTestImplementation"(this.project(":beer-network:api"))
+    "androidTestImplementation"(this.project(":shared:presentation"))
     "androidTestImplementation"(this.project(":beer-storage:api"))
     "androidTestImplementation"(libs.roomRuntime)
 }

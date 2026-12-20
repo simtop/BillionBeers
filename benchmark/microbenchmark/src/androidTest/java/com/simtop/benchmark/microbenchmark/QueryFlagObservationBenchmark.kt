@@ -1,5 +1,6 @@
 package com.simtop.benchmark.microbenchmark
 
+import android.os.Debug
 import android.util.Log
 import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
@@ -13,10 +14,13 @@ import com.simtop.billionbeers.database.BeersDatabase
 import com.simtop.billionbeers.database.localsources.BeersLocalSourceImpl
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.domain.models.BeersQuery
+import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.network.models.BeersApiResponseItem
 import com.simtop.billionbeers.network.models.BeersPage
 import com.simtop.billionbeers.network.remotesources.BeersRemoteSource
+import com.simtop.billionbeers.shared.presentation.cachedSearch
 import com.simtop.billionbeers.storage.api.StoredBeer
+import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
 import com.simtop.core.core.LanguageProvider
 import com.simtop.core.core.NoOpLogger
@@ -25,6 +29,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -52,14 +57,7 @@ class QueryFlagObservationBenchmark {
         val language = LanguageProvider { "en" }
         val logger = NoOpLogger()
         val localSource = BeersLocalSourceImpl(database)
-        val repository =
-            BeersRepositoryImpl(
-                beersRemoteSource = QueryRemoteSource(),
-                beersStorage = localSource,
-                beersMapper = BeersMapper(language, logger),
-                languageProvider = language,
-                logger = logger,
-            )
+        val repository = repository(localSource, language, logger)
         val pager = BeersPagerFactoryImpl(repository, language, logger)
             .create(BeersQuery(search = "benchmark"))
 
@@ -113,6 +111,123 @@ class QueryFlagObservationBenchmark {
         }
     }
 
+    @Test
+    fun offlineSearchWith250Rows() = measureOfflineSearch(250)
+
+    @Test
+    fun offlineSearchWith2500Rows() = measureOfflineSearch(2_500)
+
+    @Test
+    fun offlineSearchWith25000Rows() = measureOfflineSearch(25_000)
+
+    private fun measureOfflineSearch(rows: Int) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, BeersDatabase::class.java).build()
+        val language = LanguageProvider { "en" }
+        val logger = NoOpLogger()
+        val localSource = BeersLocalSourceImpl(database)
+        val repository = repository(localSource, language, logger)
+        try {
+            runBlocking {
+                val expected = (1..QUERY_RESULT_COUNT).map { "cached-$it" }.toSet()
+                val seed = (1..rows).map { id ->
+                    val beer = cachedBeer(id)
+                    if (beer.id in expected) beer.copy(name = "Target $id") else beer
+                }
+                localSource.cacheBeersForDetail(seed)
+                val unrelated = checkNotNull(repository.getBeerById("cached-$rows"))
+                val query = BeersQuery(search = "target")
+                val emissions = Channel<List<Beer>>(Channel.RENDEZVOUS)
+                val first = Samples()
+                val update = Samples()
+                var mappedRows = 0
+                val observed = object : BeersRepository by repository {
+                    override fun observeBeers() = repository.observeBeers().onEach { mappedRows = it.size }
+                }
+                repeat(WARMUPS + SAMPLE_COUNT) { index ->
+                    val warmup = index < WARMUPS
+                    mappedRows = 0
+                    first.start()
+                    val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                        observed.cachedSearch(query).collect { state ->
+                            check(state is CommonUiState.Success)
+                            emissions.send(state.data.items)
+                        }
+                    }
+                    try {
+                        val initial = withTimeout(30_000) { emissions.receive() }
+                        first.finish(warmup, mappedRows)
+                        check(initial.size == expected.size && initial.map { it.id }.toSet() == expected)
+                        val changed = unrelated.copy(isFavorite = index % 2 == 0)
+                        mappedRows = 0
+                        update.start()
+                        check(repository.updateFavorite(changed) == Either.Right(Unit))
+                        val refreshed = withTimeout(30_000) { emissions.receive() }
+                        update.finish(warmup, mappedRows)
+                        check(initial == refreshed)
+                    } finally {
+                        collector.cancelAndJoin()
+                    }
+                }
+                first.report(rows, "first")
+                update.report(rows, "unrelatedFavorite")
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    // ART counts bytes allocated across the process, including Room worker threads.
+    private class Samples {
+        private var started = 0L
+        private var before = 0L
+        private val nanos = mutableListOf<Long>()
+        private val bytes = mutableListOf<Long>()
+        private val mapped = mutableListOf<Int>()
+
+        fun start() {
+            before = allocatedBytes()
+            started = System.nanoTime()
+        }
+
+        fun finish(warmup: Boolean, mappedRows: Int) {
+            val elapsed = System.nanoTime() - started
+            val allocated = allocatedBytes() - before
+            if (!warmup) {
+                nanos += elapsed
+                bytes += allocated
+                mapped += mappedRows
+            }
+        }
+
+        fun report(rows: Int, phase: String) {
+            val ordered = nanos.sorted()
+            val median = SAMPLE_COUNT / 2 - 1
+            val p90 = SAMPLE_COUNT * 9 / 10 - 1
+            Log.i(
+                TAG,
+                "offline rows=$rows phase=$phase samples=${ordered.size} " +
+                    "mappedRows=${mapped.distinct()} p50Ns=${ordered[median]} " +
+                    "p90Ns=${ordered[p90]} p50Bytes=${bytes.sorted()[median]}",
+            )
+        }
+
+        private fun allocatedBytes() = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
+    }
+
+    private fun repository(
+        localSource: BeersLocalSourceImpl,
+        language: LanguageProvider,
+        logger: NoOpLogger,
+    ) =
+        BeersRepositoryImpl(
+            beersRemoteSource = QueryRemoteSource(),
+            beersStorage = localSource,
+            beersMapper = BeersMapper(language, logger),
+            languageProvider = language,
+            logger = logger,
+        )
+
     private fun cachedBeer(id: Int) =
         StoredBeer(
             id = "cached-$id",
@@ -151,6 +266,8 @@ class QueryFlagObservationBenchmark {
 
     private companion object {
         const val TAG = "QueryFlagBenchmark"
+        const val WARMUPS = 2
+        const val SAMPLE_COUNT = 20
         const val QUERY_RESULT_COUNT = 25
     }
 }
