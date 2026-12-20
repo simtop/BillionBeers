@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.errors.SaveFilterPresetError
+import com.simtop.billionbeers.domain.models.BeerStyle
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.SavedFilterPreset
 import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
@@ -47,6 +48,9 @@ class FilterPresetFormLayoutTest {
 
   @Test fun searchFormKeepsItsNameUsableAndSavesTheActiveQuery() = checkForm("search")
 
+  @Test
+  fun styleOnlySearchEnablesSaveAndClear() = checkForm("style", fontScale = 1f, french = false)
+
   @Test fun browseFormKeepsItsNameUsableAndSavesTheSelectedStyle() = checkForm("browse")
 
   @Test
@@ -64,6 +68,7 @@ class FilterPresetFormLayoutTest {
   ) =
     runSkikoComposeUiTest(size = Size(320f, 844f), density = Density(1f, fontScale)) {
       val backing = FakeBeersRepository()
+      backing.beerStyles = Either.Right(listOf(BeerStyle("ipa-style", "IPA")))
       val repository = SavingRepository(backing, FakeSavedFilterPresetsRepository())
       val pagers = FakeBeersPagerFactory(backing)
       val baseStrings = savedFilterStrings("Rename", "Delete")
@@ -75,7 +80,7 @@ class FilterPresetFormLayoutTest {
             baseStrings.savedFilterActions.copy(
               saveFilter = if (french) "Enregistrer le filtre" else "Save"
             ),
-          search = baseStrings.search.copy(hint = "Search beers"),
+          search = baseStrings.search.copy(hint = "Search beers", clearFilters = "Clear filters"),
           chrome =
             baseStrings.chrome.copy(
               list = "Catalog",
@@ -86,7 +91,8 @@ class FilterPresetFormLayoutTest {
         )
       val route =
         when (screen) {
-          "search" -> PortableRoute.BeersSearch
+          "search",
+          "style" -> PortableRoute.BeersSearch
           "browse" -> PortableRoute.BeerBrowseSelection(BrowseCategory.Style("ipa-style", "IPA"))
           else -> PortableRoute.BeersList
         }
@@ -110,6 +116,15 @@ class FilterPresetFormLayoutTest {
               ),
           )
         }
+      }
+      if (screen == "style") {
+        onNodeWithText(strings.search.clearFilters).assertDoesNotExist()
+        onNodeWithTag("style_filter").performClick()
+        onNodeWithText("IPA").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+          pagers.createdQueries.lastOrNull()?.styleId == "ipa-style"
+        }
+        onNodeWithText(strings.search.clearFilters).assertIsDisplayed()
       }
       if (screen == "search") {
         val inactiveName = onNode(hasSetTextAction() and hasText(strings.savedFilters.name))
@@ -161,6 +176,7 @@ class FilterPresetFormLayoutTest {
         val query =
           when (screen) {
             "search" -> BeersQuery(search = "ipa")
+            "style",
             "browse" -> BeersQuery(styleId = "ipa-style")
             else -> BeersQuery()
           }

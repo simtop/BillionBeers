@@ -48,6 +48,21 @@ class BeersSearchViewModelTest {
     )
 
   @Test
+  fun `only two or more trimmed characters start a text search`() =
+    runTest(mainDispatcher.testDispatcher) {
+      val model = buildViewModel()
+      model.onQueryChange(" i ")
+      advanceTimeBy(701)
+      runCurrent()
+      expectThat(fakeFactory.createdQueries.size).isEqualTo(0)
+
+      model.onQueryChange(" ip ")
+      advanceTimeBy(701)
+      runCurrent()
+      expectThat(fakeFactory.createdQueries.toList()).isEqualTo(listOf(BeersQuery(search = "ip")))
+    }
+
+  @Test
   fun `restored offline search uses cached style name without requesting metadata`() =
     runTest(mainDispatcher.testDispatcher) {
       val ipa = Beer.empty.copy(name = "Pale IPA", styleName = "IPA")

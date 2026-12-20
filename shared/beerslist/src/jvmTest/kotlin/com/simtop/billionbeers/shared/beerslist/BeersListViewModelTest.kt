@@ -52,6 +52,22 @@ class BeersListViewModelTest {
   private fun buildViewModel() = BeersListViewModel(fakeBeersRepository, fakeBeersPagerFactory)
 
   @Test
+  fun `only two or more trimmed characters start a text search`() =
+    runTest(testDispatcher) {
+      val model = buildViewModel()
+      model.onQueryChange(" i ")
+      advanceTimeBy(701)
+      runCurrent()
+      expectThat(fakeBeersPagerFactory.createdQueries.size).isEqualTo(0)
+
+      model.onQueryChange(" ip ")
+      advanceTimeBy(701)
+      runCurrent()
+      expectThat(fakeBeersPagerFactory.createdQueries.toList())
+        .isEqualTo(listOf(BeersQuery(search = "ip")))
+    }
+
+  @Test
   fun `offline search observes detail records and reconnects only the latest query`() =
     runTest(testDispatcher) {
       val online = MutableStateFlow(false)

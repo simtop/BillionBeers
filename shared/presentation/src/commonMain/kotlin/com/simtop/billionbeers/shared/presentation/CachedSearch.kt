@@ -27,3 +27,7 @@ fun BeersRepository.cachedSearch(
       CommonUiState.Success(PagedListUiModel(items = matches))
     }
     .retryWithErrorState { CommonUiState.Error(errorKey = CommonUiErrorKey.FailedToLoadBeers) }
+
+fun String.searchTermOrNull(): String? = trim().takeIf { it.length >= MIN_QUERY_LENGTH }
+
+private const val MIN_QUERY_LENGTH = 2
