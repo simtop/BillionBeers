@@ -95,7 +95,13 @@ class NewFeatureModuleTest(unittest.TestCase):
             self.assertIn("package com.simtop.billionbeers.shared.sample", shared_view_model)
             self.assertIn("class SampleViewModel : SharedSampleViewModel()", android_view_model)
             self.assertIn("binding<ViewModel>()", android_view_model)
+            shared_content = next(shared.glob("src/commonMain/**/SampleContent.kt")).read_text()
             self.assertIn("SharedSampleContent(", android_screen)
+            self.assertIn("BrandTopAppBar(", android_screen)
+            for source in (android_screen, shared_content):
+                self.assertIn("BrandText(", source)
+                self.assertNotIn("import androidx.compose.material3.Text", source)
+                self.assertNotIn("import androidx.compose.material3.TopAppBar", source)
             self.assertIn("class SampleViewModelTest", common_test)
 
             for directory in ("values", "values-es", "values-fr"):
@@ -118,7 +124,9 @@ class NewFeatureModuleTest(unittest.TestCase):
             self.assertFalse(any(path.name == "androidTest" for path in feature.rglob("*")))
             self.assertIn("do not edit settings.gradle.kts", (feature / "README.md").read_text())
             self.assertIn("architecture-policy", (feature / "README.md").read_text())
-            self.assertIn("Makefile KMP target lists", (shared / "README.md").read_text())
+            self.assertIn("make test MODULE=:shared:sample", (shared / "README.md").read_text())
+            self.assertNotIn("Makefile KMP target lists", generated_text)
+            self.assertIn("make architecture-policy", result.stdout)
             self.assert_sentinels_unchanged(sentinels)
             self.assert_clean_transaction_artifacts(root)
 
