@@ -56,6 +56,7 @@ import com.simtop.billionbeers.presentation.android.core.resolvedMessage
 import com.simtop.billionbeers.shared.beersearch.BeersSearchEvent as SharedBeersSearchEvent
 import com.simtop.billionbeers.shared.beersearch.BeersSearchStyleFilter
 import com.simtop.billionbeers.shared.beersearch.SharedBeersSearchContent
+import com.simtop.billionbeers.shared.beersearch.hasSearchCriteria
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCircularProgressIndicator
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIconButton
@@ -143,7 +144,7 @@ fun BeersSearchContent(
   saveInitiallyExpanded: Boolean = false,
 ) {
   val saveFilter = rememberSaveFilterState(saveInitiallyExpanded)
-  val canSave = activeQuery.search != null || activeQuery.styleId != null
+  val canSave = activeQuery.hasSearchCriteria()
   Scaffold(
     modifier = modifier,
     topBar = {
@@ -221,7 +222,7 @@ fun BeersSearchContent(
           onStyleChange = onStyleChange,
           onRetryStyles = onRetryStyles,
         )
-        if (activeQuery.search != null || activeQuery.styleId != null) {
+        if (activeQuery.hasSearchCriteria()) {
           BrandTextButton(onClick = onResetFilters) {
             BrandText(stringResource(PresentationUtilsR.string.clear_filters))
           }

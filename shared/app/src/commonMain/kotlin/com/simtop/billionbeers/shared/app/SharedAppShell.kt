@@ -52,6 +52,7 @@ import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailLoadError
 import com.simtop.billionbeers.shared.beersearch.BeersSearchStyleFilter
 import com.simtop.billionbeers.shared.beersearch.SharedBeersSearchContent
+import com.simtop.billionbeers.shared.beersearch.hasSearchCriteria
 import com.simtop.billionbeers.shared.beerslist.SharedBeersListContent
 import com.simtop.billionbeers.shared.designsystem.components.rememberNavigationLabel
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
@@ -726,7 +727,7 @@ private fun SearchDestination(
         onStyleChange = entry.viewModel::onStyleSelected,
         onRetryStyles = entry.viewModel::retryStyles,
       )
-      if (activeQuery.search != null || activeQuery.styleId != null) {
+      if (activeQuery.hasSearchCriteria()) {
         BrandTextButton(onClick = entry.viewModel::onResetFilters) {
           BrandText(strings.search.clearFilters)
         }
@@ -736,7 +737,7 @@ private fun SearchDestination(
       strings = strings,
       onSaveQuery = onSaveQuery,
       modifier = Modifier.padding(horizontal = 12.dp),
-      enabled = activeQuery.search != null || activeQuery.styleId != null,
+      enabled = activeQuery.hasSearchCriteria(),
     )
     Box(Modifier.weight(1f)) {
       SharedBeersSearchContent(

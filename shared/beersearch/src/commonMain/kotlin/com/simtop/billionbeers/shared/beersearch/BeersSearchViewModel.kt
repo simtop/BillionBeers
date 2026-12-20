@@ -10,6 +10,7 @@ import com.simtop.billionbeers.domain.repositories.BeerCatalogMetadataRepository
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
 import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.shared.presentation.cachedSearch
+import com.simtop.billionbeers.shared.presentation.searchTermOrNull
 import com.simtop.billionbeers.shared.presentation.toCommonUiErrorState
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.CoroutineDispatcherProvider
@@ -42,6 +43,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+
+fun BeersQuery.hasSearchCriteria(): Boolean = search != null || styleId != null
 
 data class SearchInput(
   val query: String = "",
@@ -96,7 +99,7 @@ open class BeersSearchViewModel(
       .combine(online) { query, connected -> query to connected }
       .transformLatest { (query, connected) ->
         currentPager = null
-        if (!query.isActive()) {
+        if (!query.hasSearchCriteria()) {
           emit(SearchResults(query, CommonUiState.Empty))
         } else {
           emit(SearchResults(query, CommonUiState.Loading))
@@ -216,9 +219,7 @@ open class BeersSearchViewModel(
   }
 
   private fun effectiveQuery(text: String, styleId: String?): BeersQuery =
-    BeersQuery(search = text.trim().takeIf { it.length >= MIN_QUERY_LENGTH }, styleId = styleId)
-
-  private fun BeersQuery.isActive(): Boolean = search != null || styleId != null
+    BeersQuery(search = text.searchTermOrNull(), styleId = styleId)
 
   private fun <T> Either<FetchBeersError, List<T>>.toUiState(): CommonUiState<List<T>> =
     either(
@@ -228,7 +229,6 @@ open class BeersSearchViewModel(
 
   private companion object {
     const val DEBOUNCE_MILLIS = 700L
-    const val MIN_QUERY_LENGTH = 2
   }
 }
 

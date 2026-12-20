@@ -9,6 +9,7 @@ import com.simtop.billionbeers.domain.models.CatalogCacheStatus
 import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
 import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.shared.presentation.cachedSearch
+import com.simtop.billionbeers.shared.presentation.searchTermOrNull
 import com.simtop.billionbeers.shared.presentation.toCommonUiErrorState
 import com.simtop.core.core.CommonUiErrorKey
 import com.simtop.core.core.CommonUiState
@@ -122,7 +123,7 @@ open class BeersListViewModel(
   fun onQueryChange(text: String) {
     _query.value = text
     queryJob?.cancel()
-    if (text.trim().length < MIN_QUERY_LENGTH) {
+    if (text.searchTermOrNull() == null) {
       applyQuery(BeersQuery())
     } else {
       queryJob = viewModelScope.launch {
@@ -138,7 +139,7 @@ open class BeersListViewModel(
   }
 
   private val requestedQuery: BeersQuery
-    get() = BeersQuery(search = query.value.trim().takeIf { it.length >= MIN_QUERY_LENGTH })
+    get() = BeersQuery(search = query.value.searchTermOrNull())
 
   private fun applyQuery(criteria: BeersQuery) {
     if (criteria != activeQuery.value) {
@@ -238,7 +239,6 @@ open class BeersListViewModel(
 
   private companion object {
     const val SEARCH_DEBOUNCE_MILLIS = 700L
-    const val MIN_QUERY_LENGTH = 2
   }
 }
 

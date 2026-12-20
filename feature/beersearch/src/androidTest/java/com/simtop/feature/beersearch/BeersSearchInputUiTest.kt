@@ -5,18 +5,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.simtop.billionbeers.core.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.domain.models.BeerStyle
 import com.simtop.billionbeers.domain.models.BeersQuery
+import com.simtop.billionbeers.presentation.android.R as PresentationUtilsR
 import com.simtop.billionbeers.testing.android.withFailureScreenshot
 import com.simtop.core.core.CommonUiState
 import kotlinx.coroutines.CompletableDeferred
@@ -54,6 +58,7 @@ class BeersSearchInputUiTest {
   ) {
     composeTestRule.setContent {
       var query by remember { mutableStateOf("") }
+      var appliedStyle by remember { mutableStateOf<String?>(null) }
       BillionBeersTheme {
         BeersSearchContent(
           viewState = CommonUiState.Empty,
@@ -63,7 +68,12 @@ class BeersSearchInputUiTest {
             onQueryChange(it)
           },
           styles = styles,
-          onStyleChange = onStyleChange,
+          activeQuery = BeersQuery(styleId = appliedStyle),
+          onStyleChange = {
+            appliedStyle = it
+            onStyleChange(it)
+          },
+          onResetFilters = { appliedStyle = null },
           onBeerClick = {},
           onBack = {},
           onScrollToBottom = {},
@@ -157,6 +167,15 @@ class BeersSearchInputUiTest {
       onStyleChange = { selectedStyles += it },
     )
 
+    val save = composeTestRule.onNodeWithTag("filter_preset_toggle")
+    val clear =
+      composeTestRule.onNodeWithText(
+        InstrumentationRegistry.getInstrumentation()
+          .targetContext
+          .getString(PresentationUtilsR.string.clear_filters)
+      )
+    save.assertIsNotEnabled()
+    clear.assertDoesNotExist()
     searchScreen(composeTestRule) {
       assertStyleFilterIsDisplayed()
       openStyleFilter()
@@ -164,6 +183,10 @@ class BeersSearchInputUiTest {
     }
 
     assertEquals(listOf("ipa"), selectedStyles)
+    save.assertIsEnabled()
+    clear.assertIsDisplayed().performClick()
+    save.assertIsNotEnabled()
+    clear.assertDoesNotExist()
   }
 
   @Test
