@@ -138,10 +138,10 @@ package $SHARED_PACKAGE
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 
 @Composable
 fun Shared${PASCAL}Content(
@@ -152,7 +152,7 @@ fun Shared${PASCAL}Content(
   when (uiState) {
     ${PASCAL}UiState ->
       Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = title)
+        BrandText(text = title)
       }
   }
 }
@@ -180,11 +180,12 @@ cat > "$SHARED_MODULE/README.md" <<EOF
 Portable UI and ViewModel ownership for the paired feature/$NAME Android adapter. The module is
 auto-discovered; do not add it to settings.gradle.kts.
 
-Before integrating the feature, register this shared module in the current Makefile KMP target lists
-and add the required exact role and dependency edges to the architecture policy. Those registries are
-not edited by the scaffold. Routes, platform hosts, product behavior, wording, and screenshots also
-remain deliberate integration work. Dynamic delivery and managed-device coverage are separate
-choices rather than scaffold defaults.
+Run make test MODULE=:shared:$NAME for a quick check. The KMP verification tasks discover the
+module through its convention plugin. Use make test-tier-inventory to inspect its test sources.
+Run make test and make ios-test on supported hosts for broader coverage.
+
+Review new dependencies with make architecture-policy. The default pair uses the existing feature
+roles. Update the policy and its enforcement together if the feature needs a new boundary.
 EOF
 
 cat > "$FEATURE_MODULE/build.gradle.kts" <<EOF
@@ -248,8 +249,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -259,6 +258,8 @@ import com.simtop.billionbeers.core.designsystem.component.PreviewLightDark
 import com.simtop.billionbeers.core.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.$NAME.${PASCAL}UiState
 import com.simtop.billionbeers.shared.$NAME.Shared${PASCAL}Content
+import com.simtop.billionbeers.shared.designsystem.controls.BrandText
+import com.simtop.billionbeers.shared.designsystem.controls.BrandTopAppBar
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -279,7 +280,7 @@ fun ${PASCAL}Content(
   val title = stringResource(R.string.${NAME}_title)
   Scaffold(
     modifier = modifier,
-    topBar = { TopAppBar(title = { Text(text = title) }) },
+    topBar = { BrandTopAppBar(title = { BrandText(text = title) }) },
   ) { paddingValues ->
     Shared${PASCAL}Content(
       uiState = uiState,
@@ -326,14 +327,16 @@ are auto-discovered; do not edit settings.gradle.kts.
    behavior here.
 2. Review the default, Spanish, and French title resources with the product wording. Register routes,
    navigation contracts, Android and shared platform hosts, app dependencies, and required strings.
-3. Register shared/$NAME in the current Makefile KMP target lists. Add its exact architecture-policy
-   role and the feature/$NAME to shared/$NAME edge with enforcement in the same change. The scaffold
-   intentionally does not edit global registries.
+3. Inspect the feature/$NAME to shared/$NAME dependency with make module-graph. Run
+   make architecture-policy before and after adding dependencies.
 4. This is not a dynamic feature and has no managed-device or Android UI-test enrollment. Make either
    change only when delivery or behavior requires it.
 5. Run make build MODULE=:feature:$NAME, make test MODULE=:feature:$NAME, and the shared-module target
-   checks. Record and inspect the preview with make screenshot-record MODULE=:feature:$NAME, then run
-   screenshot verification, Android lint for resources, Konsist, and the architecture policy gate.
+   checks. Run ./gradlew :feature:$NAME:lintDebug before app integration, then make android-lint
+   for the app graph. Run make konsist for source boundaries.
+6. Run make screenshot-record MODULE=:feature:$NAME and inspect both themes. After reviewing the new
+   previews, run make screenshot-inventory-record MODULE=:feature:$NAME and then
+   make screenshot-verify MODULE=:feature:$NAME.
 EOF
 
 for destination in "$FEATURE_DEST" "$SHARED_DEST"; do
@@ -374,5 +377,5 @@ COMMITTED=true
 echo "Created feature/$NAME and shared/$NAME."
 echo "Next steps:"
 echo "  1. Read feature/$NAME/README.md and shared/$NAME/README.md"
-echo "  2. Register architecture-policy and current KMP test-routing entries"
+echo "  2. Run make test MODULE=:shared:$NAME and make architecture-policy"
 echo "  3. Integrate routes, hosts, strings, behavior, and screenshots deliberately"
