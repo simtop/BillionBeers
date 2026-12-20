@@ -302,8 +302,9 @@ library caches. A staged copy excludes `*.lock` and `*.lck` before archiving; ca
 globs alone do not filter descendants when the tar input is a parent directory. Gradle state stays
 under its existing cache owner. No simulator, app build output, or test report enters this cache.
 
-The exact key includes architecture, runner image, Xcode, Kotlin, tracked Gradle configuration,
-build-logic sources, and compilation/cache drivers. It is shared across compatible runs. There are
+The [v2 key](../../.github/scripts/native-cache.py) identifies the runner OS, architecture,
+image version, Xcode version, Kotlin compiler version and component directories.
+Project sources, build scripts and unrelated catalog changes leave it unchanged. There are
 no restore-prefix keys, and only an exact hit is copied into `.konan`. Unknown identity or cache
 errors retain full Apple verification. Compilation, both framework links, host build, simulator
 tests, report validation, and simulator evidence remain blocking on hits and misses.

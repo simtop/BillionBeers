@@ -41,6 +41,22 @@ identifies the rate limit. Check for additional failures before retrying an affe
 Dependency verification errors take precedence. A cancelled job with an empty step list gets
 separate guidance because the job data alone cannot explain the cancellation.
 
+### Trace a recurring Maven Central rate limit
+
+Open the failed step on the original attempt. Record the job URL, Gradle configuration,
+dependency coordinates and request host. A failure during plugin resolution can stop a test
+job before it runs a single test. Check the log for separate assertion failures.
+
+When `BB_KOTLIN_PLUGIN_MIRROR=true`, the build that requested the dependency matters.
+
+- [Root plugin resolution](../settings.gradle.kts) tries Maven Central before Google's mirror.
+  Only the Kotlin Compose and serialization plugin markers can use that fallback.
+- [Build logic](../build-logic/settings.gradle.kts) tries the mirror before Maven Central
+  for the plugin classpath. Its ordinary dependency repositories have a separate declaration.
+
+Compare the requested path with the configured repositories before widening mirror coverage.
+For a checksum mismatch, inspect the source of the metadata. Keep verification enabled.
+
 Only artifacts relevant to failed steps are linked. Available JUnit reports supply bounded exact
 class/test identifiers and failure details. Build/setup errors and missing reports link to the
 failed job log without guessing a test assertion or claiming that comparison images exist.
