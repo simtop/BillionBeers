@@ -256,8 +256,8 @@ web-run: ## Start the local Wasm browser host and image proxy for manual Web QA.
 
 ##@ iOS
 ios-compile: ## Compile all shared modules for both supported Apple targets.
-	$(GRADLE_RUNNER) :core-common:compileKotlinIosArm64 :beer-domain:api:compileKotlinIosArm64 :beer-domain:impl:compileKotlinIosArm64 :beer-domain:fakes:compileKotlinIosArm64 :beer-network:api:compileKotlinIosArm64 :beer-network:fixtures:compileKotlinIosArm64 :beer-network:compileKotlinIosArm64 :beer-storage:api:compileKotlinIosArm64 :beer-database:compileKotlinIosArm64 :beer-data:compileKotlinIosArm64 :shared:favorites:compileKotlinIosArm64 :shared:savedfilters:compileKotlinIosArm64 :shared:beerslist:compileKotlinIosArm64 :shared:beersearch:compileKotlinIosArm64 :shared:beerbrowse:compileKotlinIosArm64 :shared:beerdetail:compileKotlinIosArm64 :shared:app:compileKotlinIosArm64 :ios-shared:compileKotlinIosArm64 # gitleaks:allow
-	$(GRADLE_RUNNER) :core-common:compileKotlinIosSimulatorArm64 :beer-domain:api:compileKotlinIosSimulatorArm64 :beer-domain:impl:compileKotlinIosSimulatorArm64 :beer-domain:fakes:compileKotlinIosSimulatorArm64 :beer-network:api:compileKotlinIosSimulatorArm64 :beer-network:fixtures:compileKotlinIosSimulatorArm64 :beer-network:compileKotlinIosSimulatorArm64 :beer-storage:api:compileKotlinIosSimulatorArm64 :beer-database:compileKotlinIosSimulatorArm64 :beer-data:compileKotlinIosSimulatorArm64 :shared:favorites:compileKotlinIosSimulatorArm64 :shared:savedfilters:compileKotlinIosSimulatorArm64 :shared:beerslist:compileKotlinIosSimulatorArm64 :shared:beersearch:compileKotlinIosSimulatorArm64 :shared:beerbrowse:compileKotlinIosSimulatorArm64 :shared:beerdetail:compileKotlinIosSimulatorArm64 :shared:app:compileKotlinIosSimulatorArm64 :ios-shared:compileKotlinIosSimulatorArm64
+	$(GRADLE_RUNNER) kmpIosDeviceCompile
+	$(GRADLE_RUNNER) kmpIosSimulatorCompile
 
 ios-framework: ## Link the shared iOS framework for simulator and device.
 	$(GRADLE_RUNNER) :ios-shared:linkDebugFrameworkIosSimulatorArm64 :ios-shared:linkDebugFrameworkIosArm64

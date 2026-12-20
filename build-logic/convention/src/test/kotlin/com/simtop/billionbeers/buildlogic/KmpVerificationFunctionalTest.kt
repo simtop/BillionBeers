@@ -16,6 +16,40 @@ class KmpVerificationFunctionalTest {
   @TempDir lateinit var testProjectDir: Path
 
   @Test
+  fun `Apple compilation finds independent projects and keeps the two targets separate`() {
+    writeFile("settings.gradle.kts", """include(":library", ":fixture", ":plain-jvm")""")
+    writeFile("build.gradle.kts", """plugins { id("billionbeers.kmp.verification") }""")
+    val device = "compileKotlinIosArm64"
+    val simulator = "compileKotlinIosSimulatorArm64"
+    val modules = listOf("library", "fixture")
+    modules.forEach { module ->
+      writeFile(
+        "$module/build.gradle.kts",
+        """
+        tasks.register("$device") { doLast {} }
+        tasks.register("$simulator") { doLast {} }
+        """.trimIndent(),
+      )
+    }
+    writeFile("plain-jvm/build.gradle.kts", """tasks.register("test") { doLast {} }""")
+
+    val deviceBuild = runner().withArguments("kmpIosDeviceCompile").build()
+    val simulatorBuild = runner().withArguments("kmpIosSimulatorCompile").build()
+    modules.forEach { module ->
+      assertEquals(TaskOutcome.SUCCESS, deviceBuild.task(":$module:$device")?.outcome)
+      assertNull(deviceBuild.task(":$module:$simulator"))
+      assertEquals(TaskOutcome.SUCCESS, simulatorBuild.task(":$module:$simulator")?.outcome)
+      assertNull(simulatorBuild.task(":$module:$device"))
+    }
+    assertNull(deviceBuild.task(":plain-jvm:test"))
+    assertNull(simulatorBuild.task(":plain-jvm:test"))
+
+    writeFile("fixture/build.gradle.kts", """tasks.register("$device") { doLast {} }""")
+    val missingTarget = runner().withArguments("kmpIosSimulatorCompile").buildAndFail()
+    assertTrue(missingTarget.output.contains(":fixture:$simulator"), missingTarget.output)
+  }
+
+  @Test
   fun `KMP aggregate tasks include only the matching available tiers`() {
     writeFile(
       "settings.gradle.kts",

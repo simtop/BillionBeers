@@ -1004,7 +1004,7 @@ os.execv(git, [git, *args])
 
         apple = make_dry_run("apple")
         self.assertIn(":desktop-app:checkRuntime", apple)
-        for task in (":ios-shared:compileKotlinIosArm64", ":ios-shared:compileKotlinIosSimulatorArm64",
+        for task in ("kmpIosDeviceCompile", "kmpIosSimulatorCompile",
                      ":ios-shared:linkDebugFrameworkIosSimulatorArm64", ":ios-shared:linkDebugFrameworkIosArm64"):
             self.assertIn(task, apple)
         self.assertIn("kmpIosSimulatorTest", apple)

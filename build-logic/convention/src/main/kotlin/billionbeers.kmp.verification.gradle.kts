@@ -25,7 +25,34 @@ tasks.register("kmpIosSimulatorTest") {
   description = "Runs every configured Kotlin Multiplatform iOS simulator test task."
 }
 
+val iosCompileTasks =
+  mapOf(
+    "kmpIosDeviceCompile" to "compileKotlinIosArm64",
+    "kmpIosSimulatorCompile" to "compileKotlinIosSimulatorArm64",
+  )
+
+iosCompileTasks.forEach { (aggregate, compileTask) ->
+  tasks.register(aggregate) {
+    group = "verification"
+    description = "Runs $compileTask across all iOS projects."
+  }
+}
+
 gradle.projectsEvaluated {
+  // Discover both targets together so losing one cannot silently narrow verification.
+  val iosProjects = subprojects.filter { module ->
+    iosCompileTasks.values.any { it in module.tasks.names }
+  }
+  iosCompileTasks.forEach { (aggregate, compileTask) ->
+    tasks.named(aggregate) {
+      check(iosProjects.isNotEmpty()) { "No iOS compile tasks found for $aggregate" }
+      iosProjects.forEach { module ->
+        check(compileTask in module.tasks.names) { "Missing ${module.path}:$compileTask" }
+        dependsOn(module.tasks.named(compileTask))
+      }
+    }
+  }
+
   tasks.named("kmpIosSimulatorTest") {
     dependsOn(subprojects.mapNotNull { subproject ->
       if ("iosSimulatorArm64Test" in subproject.tasks.names) {
