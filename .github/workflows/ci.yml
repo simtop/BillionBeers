@@ -978,6 +978,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: >-
+          bash .github/scripts/run-timed-command.sh
           python3 -I .github/scripts/repeat-new-instrumented-tests.py
           --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --repetitions 2
 
@@ -1024,6 +1025,8 @@ jobs:
         env:
           MANAGED_DEVICE_OUTCOME: ${{ steps.managed_device_tests.outcome }}
           MANAGED_DEVICE_SECONDS: ${{ steps.managed_device_tests.outputs.elapsed_seconds }}
+          REPEAT_OUTCOME: ${{ steps.repeat_instrumented_tests.outcome }}
+          REPEAT_SECONDS: ${{ steps.repeat_instrumented_tests.outputs.elapsed_seconds }}
           TABLET_OUTCOME: ${{ steps.tablet_tests.outcome }}
           TABLET_SECONDS: ${{ steps.tablet_tests.outputs.elapsed_seconds }}
           RELEASE_SMOKE_OUTCOME: ${{ steps.release_smoke_tests.outcome }}
@@ -1032,6 +1035,7 @@ jobs:
           python3 .github/scripts/render-phase-timings.py \
             --title 'Instrumented lane phase timings' \
             --phase "Debug managed-device tests|$MANAGED_DEVICE_OUTCOME|$MANAGED_DEVICE_SECONDS" \
+            --phase "Changed test selection and repeats|$REPEAT_OUTCOME|$REPEAT_SECONDS" \
             --phase "Expanded-width tablet test|$TABLET_OUTCOME|$TABLET_SECONDS" \
             --phase "Minified release smoke|$RELEASE_SMOKE_OUTCOME|$RELEASE_SMOKE_SECONDS" \
             --json build/ci-phase-timings/instrumented.json

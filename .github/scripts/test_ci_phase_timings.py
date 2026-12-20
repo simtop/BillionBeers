@@ -22,6 +22,15 @@ SPEC.loader.exec_module(MODULE)
 
 
 class RenderPhaseTimingsTest(unittest.TestCase):
+    def test_device_summary_counts_changed_test_repeats(self) -> None:
+        workflow = (SCRIPT.parents[1] / "workflows/ci.yml").read_text()
+        repeat = workflow.split("id: repeat_instrumented_tests", 1)[1].split("- name:", 1)[0]
+        self.assertIn("bash .github/scripts/run-timed-command.sh", repeat)
+        summary = workflow.split("- name: Summarize instrumented lane timings", 1)[1].split("- name:", 1)[0]
+        self.assertIn("REPEAT_OUTCOME: ${{ steps.repeat_instrumented_tests.outcome }}", summary)
+        self.assertIn("REPEAT_SECONDS: ${{ steps.repeat_instrumented_tests.outputs.elapsed_seconds }}", summary)
+        self.assertEqual(1, summary.count('|$REPEAT_OUTCOME|$REPEAT_SECONDS"'))
+
     def test_writes_markdown_and_provenance_json(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
