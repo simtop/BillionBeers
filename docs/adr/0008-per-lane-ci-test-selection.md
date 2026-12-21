@@ -121,6 +121,8 @@ The proof is produced inline in the final `CI Gate`, after all required jobs suc
 as a 30-day artifact. The `changes` job only consumes it for later master validation. The first
 merge that changes the CI workflow cannot reuse its PR result because the PR-base workflow differs.
 The merged, reviewed workflow version can then issue proofs for later eligible runs.
+Even with valid proof, master runs the Apple lane when the component cache needs recovery
+(§10). The gate requires that selected lane to succeed.
 
 For an operator-requested full master validation, manually dispatch CI with
 `gh workflow run ci.yml --ref master -f force_full=true`. This bypasses the verified-result lookup
@@ -312,8 +314,21 @@ tests, report validation, and simulator evidence remain blocking on hits and mis
 A successful full validation can publish a missing entry only on a `master` push or a manual
 `master` validation of the master commit. PRs, merge groups, and dispatched PR validations restore only.
 The first successful full master validation seeds the cache; until then, runs compile normally.
-Runner-image changes deliberately require a new entry. If post-merge result reuse keeps skipping
-Native after invalidation, a manual master dispatch with `force_full=true` refreshes it.
+Runner-image changes deliberately require a new entry.
+
+A cold PR can pass every test but cannot publish its components. When its result was reused
+on master, the only trusted publisher could be skipped indefinitely. This happened after
+[PR #635](https://github.com/simtop/BillionBeers/pull/635) and
+[PR #637](https://github.com/simtop/BillionBeers/pull/637) missed the same key.
+
+After verifying the full PR proof, the master selector checks the Apple job for one successful
+`Applied Native cache <key>` step. Its name records the exact key only after the filtered copy
+succeeds. The selector checks that the full key is still listed under `refs/heads/master`
+because entries can disappear between a hit and the merge. A miss, ambiguous evidence or
+unavailable inventory selects Apple again while retaining the other four verified results.
+The trusted runner computes its own identity and runs normal verification before any save.
+No PR archive or PR-supplied cache key is used to populate master. A manual master dispatch
+with `force_full=true` remains available if publication fails.
 
 Gradle snapshots and Native components share repository cache storage. On December 21,
 two PR builds missed a previously restored Native key. After master republished it, Gradle

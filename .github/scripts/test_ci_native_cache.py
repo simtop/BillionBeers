@@ -109,6 +109,15 @@ class NativeCacheTest(unittest.TestCase):
         self.assertIn("--mode restore", native)
         self.assertLess(native.index("--mode snapshot"), native.index("Save verified Native component cache"))
 
+    def test_master_reuse_marker_requires_the_filtered_components_to_be_applied(self):
+        native = self.native_workflow()
+        self.assertIn("steps.native-cache-components.outcome == 'success' && "
+                      "format('Applied Native cache {0}', steps.native-cache-key.outputs.key) || "
+                      "'No Native cache applied'", native)
+        restore = native.split("id: native-cache-components", 1)[1].split("- name:", 1)[0]
+        self.assertIn("if: steps.native-cache-restore.outputs.cache-hit == 'true'", restore)
+        self.assertIn("--mode restore", restore)
+
     def test_secondary_linux_jobs_restore_without_publishing_gradle_snapshots(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/ci.yml").read_text()
         jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:    .*\n|\n)*)", workflow.split("\njobs:\n", 1)[1], re.M))

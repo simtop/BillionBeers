@@ -81,6 +81,13 @@ class CiGateTests(unittest.TestCase):
         dispatch = run_gate(fixture("workflow_dispatch", selected=LANES), "workflow_dispatch")
         self.assertEqual(0, dispatch.returncode, dispatch.stdout + dispatch.stderr)
 
+    def test_master_native_refresh_is_required_while_other_test_results_are_reused(self):
+        needs = fixture("push", selected=("native",))
+        self.assertEqual(0, run_gate(needs, "push").returncode)
+        for result in ("skipped", "failure"):
+            needs["native-tests"]["result"] = result
+            self.assertNotEqual(0, run_gate(needs, "push").returncode)
+
     def test_selected_lane_cannot_skip(self):
         needs = fixture(selected=("web",))
         needs["web-tests"]["result"] = "skipped"
