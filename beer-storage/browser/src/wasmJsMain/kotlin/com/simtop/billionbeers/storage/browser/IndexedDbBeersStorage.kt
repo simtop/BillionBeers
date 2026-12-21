@@ -118,10 +118,12 @@ class IndexedDbBeersStorage(
   private val initialized = CompletableDeferred<Unit>()
   private var closed = false
   private val invalidationSource = createInvalidationSource()
-  private val listenerId = registerInvalidationListener(databaseName, invalidationSource) {
+  private val listenerId = registerInvalidationListener(databaseName, invalidationSource, ::invalidate)
+
+  private fun invalidate(flagId: String) {
     scope.launch {
       initialized.await()
-      refresh()
+      refresh(flagId)
     }
   }
 
@@ -248,10 +250,15 @@ class IndexedDbBeersStorage(
       val mutation = json.decodeFromString<MutationRecord>(execute(operation, payload))
       if (mutation.presetCapacityReached) throw FilterPresetCapacityReachedException()
       if (operation.refreshSnapshotAfterMutation) refresh() else applyMutation(mutation)
+      val flagId = when (operation) {
+        IndexedDbMutationOperation.UpsertAvailability,
+        IndexedDbMutationOperation.UpsertFavorite -> mutation.beers.singleOrNull()?.id.orEmpty()
+        else -> ""
+      }
       liveStorages[databaseName]
         ?.filter { it !== this && !it.closed }
-        ?.forEach { peer -> peer.scope.launch { peer.refresh() } }
-      publishInvalidation(databaseName, invalidationSource)
+        ?.forEach { peer -> peer.invalidate(flagId) }
+      publishInvalidation(databaseName, invalidationSource, flagId)
     }
   }
 
@@ -298,9 +305,41 @@ class IndexedDbBeersStorage(
     }
   }
 
-  private suspend fun refresh() {
+  // A peer supplies only a hint. Read the committed flags even for delayed or duplicate messages.
+  private suspend fun refreshFlags(id: String): Boolean {
+    val beers = beersState.value
+    val index = beers.indexOfFirst { it.id == id }
+    if (index < 0) return false
+    val row = try {
+      json.decodeFromString<BeerRecord?>(readFromDatabase(IndexedDbReadOperation.BeerById, id))
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (_: Exception) {
+      null
+    } ?: return false
+    val position = catalogPositions.value[id]
+    if (row.catalogPage != position?.page || row.catalogIndex != position?.index) return false
+    val catalog = catalogBeersState.value
+    val catalogIndex = catalog.indexOfFirst { it.id == id }
+    if (row.isInCatalog != (catalogIndex >= 0)) return false
+    val updated = row.toStored()
+    val previous = beers[index]
+    if (updated == previous) return true
+    if (previous.copy(availability = updated.availability, isFavorite = updated.isFavorite) != updated) return false
+
+    val next = beers.toMutableList().apply { set(index, updated) }
+    beersState.value = next
+    favoritesState.value = next.filter { it.isFavorite }
+    if (catalogIndex >= 0) {
+      catalogBeersState.value = catalog.toMutableList().apply { set(catalogIndex, updated) }
+    }
+    return true
+  }
+
+  private suspend fun refresh(flagId: String = "") {
     refreshMutex.withLock {
       if (closed) return
+      if (flagId.isNotEmpty() && refreshFlags(flagId)) return
       val records = json.decodeFromString<List<BeerRecord>>(
         readFromDatabase(IndexedDbReadOperation.Beers, "")
       )

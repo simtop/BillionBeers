@@ -18,6 +18,76 @@ import kotlinx.coroutines.yield
 
 class IndexedDbBeersStorageBrowserTest {
   @Test
+  fun peerFlagEditsAvoidFullReadsAndPreserveOrderingAndMembership() = runTest {
+    val name = "billionbeers-peer-flags-${hashCode()}"
+    val writer = IndexedDbBeersStorage(name)
+    val first = storedBeer("z").copy(availability = true)
+    val second = storedBeer("a")
+    val detail = storedBeer("d")
+    writer.insertPage(listOf(first, second), "catalog:en", nextKey = 2, totalCount = 50, pageKey = 1)
+    writer.cacheBeersForDetail(listOf(detail))
+    val peer = IndexedDbBeersStorage(name)
+    peer.awaitReady()
+    val bookmark = peer.getPagingState("catalog:en")
+    installStorageProbe()
+    try {
+      val saved = first.copy(isFavorite = true)
+      writer.upsertFavorite(saved)
+      assertEquals(listOf(saved), peer.observeFavoriteBeers().first { it.isNotEmpty() })
+      val empty = saved.copy(availability = false)
+      writer.upsertAvailability(first.copy(availability = false))
+      peer.observeCatalogBeers().first { it.first() == empty }
+      val savedDetail = detail.copy(isFavorite = true)
+      writer.upsertFavorite(savedDetail)
+      peer.observeFavoriteBeers().first { it.size == 2 }
+      assertEquals(listOf(savedDetail, empty), peer.observeFavoriteBeers().first())
+      assertEquals(listOf(second, savedDetail, empty), peer.observeBeers().first())
+      assertEquals(listOf(empty, second), peer.observeCatalogBeers().first())
+      assertEquals(bookmark, peer.getPagingState("catalog:en"))
+      assertEquals(0, storageProbeGetAllCount())
+
+      writer.deleteAll()
+      peer.observeBeers().first { it.isEmpty() }
+      assertTrue(storageProbeGetAllCount() > 0)
+    } finally {
+      finishStorageProbe()
+      peer.close()
+      writer.deleteAll()
+      writer.close()
+    }
+  }
+
+  @Test
+  fun peersLoadUnknownRowsThenConvergeAfterConcurrentFlagWrites() = runTest {
+    val name = "billionbeers-peer-concurrent-${hashCode()}"
+    val writer = IndexedDbBeersStorage(name)
+    val peer = IndexedDbBeersStorage(name)
+    try {
+      peer.awaitReady()
+      val beer = storedBeer("new").copy(isFavorite = true)
+      writer.upsertFavorite(beer)
+      peer.observeBeers().first { it == listOf(beer) }
+      assertTrue(peer.observeCatalogBeers().first().isEmpty())
+
+      awaitAll(
+        async { writer.upsertAvailability(beer.copy(availability = false)) },
+        async { peer.upsertFavorite(beer.copy(isFavorite = false)) },
+      )
+      val expected = beer.copy(isFavorite = false, availability = false)
+      assertEquals(expected, writer.getBeerById(beer.id))
+      for (storage in listOf(writer, peer)) {
+        storage.observeBeers().first { it == listOf(expected) }
+        assertTrue(storage.observeFavoriteBeers().first().isEmpty())
+        assertTrue(storage.observeCatalogBeers().first().isEmpty())
+      }
+    } finally {
+      peer.close()
+      writer.deleteAll()
+      writer.close()
+    }
+  }
+
+  @Test
   fun completedBookmarkSurvivesStorageReopenAndCanBeReopenedAfterGrowth() = runTest {
     val databaseName = "billionbeers-paging-complete-${hashCode()}"
     var storage = IndexedDbBeersStorage(databaseName)
