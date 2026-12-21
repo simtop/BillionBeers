@@ -25,6 +25,22 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class DetailLoadRecoveryTest {
   @Test
+  fun openDetailReflectsFavoriteChangesFromAnotherTabWithoutReloading() =
+    runSkikoComposeUiTest(size = Size(390f, 844f), density = Density(1f)) {
+      val fixture = Fixture().apply { failReads = false }
+      showShell(fixture)
+      onNodeWithText("Open Audit beer").performClick()
+      onNodeWithText("Unsaved", useUnmergedTree = true).assertIsDisplayed()
+
+      val beer = fixture.backing.getBeers().single()
+      runOnIdle { fixture.backing.setBeers(listOf(beer.copy(isFavorite = true))) }
+      onNodeWithText("Saved", useUnmergedTree = true).assertIsDisplayed()
+      runOnIdle { fixture.backing.setBeers(listOf(beer)) }
+      onNodeWithText("Unsaved", useUnmergedTree = true).assertIsDisplayed()
+      runOnIdle { assertEquals(1, fixture.reads) }
+    }
+
+  @Test
   fun retryReloadsTheBeerAfterADetailReadFailure() =
     runSkikoComposeUiTest(size = Size(390f, 844f), density = Density(1f)) {
       val fixture = Fixture()
@@ -83,7 +99,7 @@ class DetailLoadRecoveryTest {
               }
             },
             backIcon = { Text(it) },
-            favoriteIcon = { _, _ -> },
+            favoriteIcon = { favorite, _ -> Text(if (favorite) "Saved" else "Unsaved") },
             imageContent = { _, _, _ -> },
           ),
       )

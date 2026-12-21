@@ -840,6 +840,7 @@ private fun DetailDestination(
   onMessage: (String) -> Unit,
 ) {
   val state by entry.viewModel.beerDetailViewState.collectAsStateWithLifecycle()
+  LaunchedEffect(entry.viewModel) { entry.viewModel.observeLocalFlags() }
   val hints = LocalOnboardingHints.current
   var hintChecked by remember(entry) { mutableStateOf(false) }
   var hintVisible by remember(entry) { mutableStateOf(false) }
