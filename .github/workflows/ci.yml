@@ -240,7 +240,7 @@ jobs:
       unit: ${{ steps.reuse.outputs.eligible == 'true' && 'false' || steps.filter.outputs.unit }}
       screenshot: ${{ steps.reuse.outputs.eligible == 'true' && 'false' || steps.filter.outputs.screenshot }}
       instrumented: ${{ steps.reuse.outputs.eligible == 'true' && 'false' || steps.filter.outputs.instrumented }}
-      native: ${{ steps.reuse.outputs.eligible == 'true' && 'false' || steps.filter.outputs.native }}
+      native: ${{ steps.reuse.outputs.eligible == 'true' && steps.reuse.outputs.refresh_native || steps.filter.outputs.native }}
       web: ${{ steps.reuse.outputs.eligible == 'true' && 'false' || steps.filter.outputs.web }}
       desktop_package: ${{ steps.desktop-package.outputs.desktop_package }}
     steps:
@@ -265,10 +265,15 @@ jobs:
         env:
           SOURCE_RUN_ID: ${{ steps.reuse.outputs.source_run_id }}
           SOURCE_PR: ${{ steps.reuse.outputs.source_pr }}
+          REFRESH_NATIVE: ${{ steps.reuse.outputs.refresh_native }}
           REPOSITORY: ${{ github.repository }}
         run: |
           echo "### Reused verified PR test result" >> "$GITHUB_STEP_SUMMARY"
           echo "The merged tree matches the successful, full-suite [PR #$SOURCE_PR run $SOURCE_RUN_ID](https://github.com/$REPOSITORY/actions/runs/$SOURCE_RUN_ID)." >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$REFRESH_NATIVE" == true ]]; then
+            echo "Running Apple verification to replenish missing or unconfirmed Native components." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Verify the PR merge parents
         id: pr-context
@@ -1331,7 +1336,8 @@ jobs:
           path: ${{ steps.native-cache-key.outputs.paths }}
           key: ${{ steps.native-cache-key.outputs.key }}
 
-      - name: Summarize Native component cache
+      # The master selector can read this step name after merge, including on a cache miss.
+      - name: ${{ steps.native-cache-components.outcome == 'success' && format('Applied Native cache {0}', steps.native-cache-key.outputs.key) || 'No Native cache applied' }}
         if: always() && steps.native-cache-key.outputs.key != ''
         env:
           CACHE_HIT: ${{ steps.native-cache-restore.outputs.cache-hit }}

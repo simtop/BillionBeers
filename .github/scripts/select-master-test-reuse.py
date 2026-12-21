@@ -207,6 +207,28 @@ def validate_jobs(api, run):
                  "Record verified test result", "Upload verified test result"):
         if steps.get(name, {}).get("conclusion") != "success":
             raise ReuseRejected(f"proof step did not succeed: {name}")
+    return by_name["Native Tests (Apple)"][0]
+
+
+def native_cache_retained(api, native_job):
+    # A successful restore action can mean a miss. Only the copy into .konan proves a hit.
+    keys = [
+        match[1] for step in native_job.get("steps", [])
+        if step.get("conclusion") == "success"
+        and (match := re.fullmatch(r"Applied Native cache (native-components-v2-(?:ARM64|X64)-[0-9a-f]{64})",
+                                   step.get("name", "")))
+    ]
+    if len(keys) != 1:
+        return False
+    # GitHub filters by prefix. Check both the full key and its publishing ref again.
+    ref = "refs/heads/master"
+    query = urllib.parse.urlencode({"key": keys[0], "ref": ref})
+    try:
+        entries = api.get(f"actions/caches?{query}")["actions_caches"]
+        return any(entry["key"] == keys[0] and entry["ref"] == ref for entry in entries)
+    except (OSError, ValueError, KeyError, TypeError, ReuseRejected):
+        print("::warning::Native cache inventory unavailable. Running Apple verification.")
+        return False
 
 
 def select(api, repository, current_sha, event, ref):
@@ -265,18 +287,18 @@ def select(api, repository, current_sha, event, ref):
         raise ReuseRejected("post-merge reuse requires a first-attempt PR CI run")
     if latest.get("status") != "completed" or latest.get("conclusion") != "success":
         raise ReuseRejected("newest PR CI run for this head is not successful")
-    validate_jobs(api, latest)
+    native_job = validate_jobs(api, latest)
     proof = load_proof(api, latest, pr, repository)
     if proof["base_sha"] != merge_parents[0]:
         raise ReuseRejected("tested PR base differs from the merged master commit's first parent")
     if proof["tree_sha"] != tree_sha or proof["workflow_blob"] != workflow_blob:
         raise ReuseRejected("tested tree or workflow differs from current master")
-    return True, latest["id"], pr["number"]
+    return True, latest["id"], pr["number"], not native_cache_retained(api, native_job)
 
 
 def main():
     outputs = os.environ.get("GITHUB_OUTPUT")
-    values = {"eligible": "false", "source_run_id": "", "source_pr": ""}
+    values = {"eligible": "false", "refresh_native": "true", "source_run_id": "", "source_pr": ""}
     if os.environ.get("FORCE_FULL") == "true":
         print("Forced full validation requested; skipping verified-result lookup.")
     else:
@@ -287,14 +309,14 @@ def main():
             )
             if selected:
                 values["eligible"], values["source_run_id"], values["source_pr"] = "true", selected[1], selected[2]
+                values["refresh_native"] = str(selected[3]).lower()
         except Exception as error:  # API, JSON, artifact, or proof failure must only cost CI time.
             reason = str(error) if isinstance(error, ReuseRejected) else type(error).__name__
             print(f"::warning::Post-merge test reuse unavailable; running full suite ({reason}).", file=sys.stderr)
     if outputs:
         with open(outputs, "a", encoding="utf-8") as stream:
-            stream.write(f"eligible={values['eligible']}\n")
-            stream.write(f"source_run_id={values['source_run_id']}\n")
-            stream.write(f"source_pr={values['source_pr']}\n")
+            for name, value in values.items():
+                stream.write(f"{name}={value}\n")
     print(f"verified-result-reuse={values['eligible']}")
 
 

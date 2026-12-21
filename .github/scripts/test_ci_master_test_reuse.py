@@ -22,6 +22,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 REPOSITORY = "simtop/BillionBeers"
+CACHE_KEY = "native-components-v2-ARM64-" + "a" * 64
 SHA = {name: char * 40 for name, char in {
     "master": "a", "tree": "b", "workflow": "c", "head": "d", "base": "e", "checkout": "f",
 }.items()}
@@ -66,6 +67,9 @@ class FakeGitHub:
              else "success", "steps": []}
             for name in job_names
         ]
+        self.native = next(job for job in self.jobs if job["name"] == "Native Tests (Apple)")
+        self.native["steps"] = [{"name": "Applied Native cache " + CACHE_KEY, "conclusion": "success"}]
+        self.caches = [{"ref": "refs/heads/master", "key": CACHE_KEY}]
         gate = next(job for job in self.jobs if job["name"] == "CI Gate")
         gate["steps"] = [{"name": "Checkout tested source for the verified result proof", "conclusion": "success"},
                          {"name": "Record verified test result", "conclusion": "success"},
@@ -84,6 +88,10 @@ class FakeGitHub:
     def get(self, path):
         if self.fail:
             raise OSError("API unavailable")
+        if path == f"actions/caches?key={CACHE_KEY}&ref=refs%2Fheads%2Fmaster":
+            if self.caches is None:
+                raise OSError("cache inventory unavailable")
+            return {"actions_caches": self.caches}
         if path == "":
             return {"id": 7}
         if path == f"commits/{SHA['master']}":
@@ -132,7 +140,36 @@ class SelectMasterReuseTest(unittest.TestCase):
         return MODULE.select(self.api, REPOSITORY, SHA["master"], "push", "refs/heads/master")
 
     def test_reuses_only_exact_verified_successful_pr_tree(self):
-        self.assertEqual((True, 99, 17), self.select())
+        self.assertEqual((True, 99, 17, False), self.select())
+
+    def test_only_a_retained_exact_master_hit_can_skip_native_after_reuse(self):
+        for caches in ([], None, [{"ref": "refs/heads/master", "key": CACHE_KEY + "-other"}],
+                       [{"ref": "refs/pull/17/merge", "key": CACHE_KEY}]):
+            with self.subTest(caches=caches):
+                self.api.caches = caches
+                self.assertEqual((True, 99, 17, True), self.select())
+
+    def test_missed_failed_or_ambiguous_restore_requests_native_even_with_valid_proof(self):
+        hit = self.api.native["steps"][0]
+        for steps in ([], [hit, hit], [{"name": "No Native cache applied", "conclusion": "success"}],
+                      [dict(hit, conclusion="skipped")], [dict(hit, name=hit["name"] + "&ref=other")]):
+            with self.subTest(steps=steps):
+                self.api.native["steps"] = steps
+                self.assertEqual((True, 99, 17, True), self.select())
+
+    def test_repair_output_is_separate_from_verified_reuse(self):
+        for retained in (True, False):
+            with self.subTest(retained=retained), tempfile.NamedTemporaryFile(mode="w+") as output:
+                if not retained:
+                    self.api.caches = []
+                environment = {"GITHUB_OUTPUT": output.name, "GH_TOKEN": "fixture", "REPO": REPOSITORY,
+                               "GITHUB_SHA": SHA["master"], "EVENT_NAME": "push", "GITHUB_REF": "refs/heads/master"}
+                with patch.dict(os.environ, environment, clear=True), patch.object(MODULE, "GitHub", return_value=self.api):
+                    MODULE.main()
+                output.seek(0)
+                values = dict(line.strip().split("=", 1) for line in output)
+                self.assertEqual("true", values["eligible"])
+                self.assertEqual(str(not retained).lower(), values["refresh_native"])
 
     def test_job_fixture_matches_the_complete_workflow_job_inventory(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows" / "ci.yml").read_text()
@@ -260,7 +297,7 @@ class SelectMasterReuseTest(unittest.TestCase):
         self.assertFalse(MODULE.select(self.api, REPOSITORY, SHA["master"], "pull_request", "refs/heads/master"))
         self.assertFalse(MODULE.select(self.api, REPOSITORY, SHA["master"], "merge_group", "refs/heads/master"))
         self.assertFalse(MODULE.select(self.api, REPOSITORY, SHA["master"], "push", "refs/heads/feature"))
-        self.assertEqual((True, 99, 17), MODULE.select(
+        self.assertEqual((True, 99, 17, False), MODULE.select(
             self.api, REPOSITORY, SHA["master"], "workflow_dispatch", "refs/heads/master"
         ))
 
@@ -364,7 +401,7 @@ class SelectMasterReuseTest(unittest.TestCase):
         self.api.artifacts[0]["workflow_run"] = {
             "id": 99, "repository_id": 7, "head_repository_id": 7, "head_sha": SHA["head"],
         }
-        self.assertEqual((True, 99, 17), self.select())
+        self.assertEqual((True, 99, 17, False), self.select())
         self.api.artifacts[0]["workflow_run"]["head_sha"] = "9" * 40
         self.assertRaises(ValueError, self.select)
 
