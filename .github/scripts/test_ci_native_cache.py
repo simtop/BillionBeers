@@ -109,6 +109,19 @@ class NativeCacheTest(unittest.TestCase):
         self.assertIn("--mode restore", native)
         self.assertLess(native.index("--mode snapshot"), native.index("Save verified Native component cache"))
 
+    def test_secondary_linux_jobs_restore_without_publishing_gradle_snapshots(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows/ci.yml").read_text()
+        jobs = dict(re.findall(r"^  ([a-z-]+):\n((?:    .*\n|\n)*)", workflow.split("\njobs:\n", 1)[1], re.M))
+        for name in ("lint", "dependency-guard", "screenshot-tests"):
+            with self.subTest(job=name):
+                self.assertIn("uses: gradle/actions/setup-gradle@", jobs[name])
+                self.assertIn("cache-read-only: true", jobs[name])
+                self.assertNotIn("cache-disabled: true", jobs[name])
+        for name in ("unit-tests", "instrumented-tests", "native-tests"):
+            with self.subTest(job=name):
+                self.assertIn("cache-read-only: ${{ inputs.tested_sha != '' || "
+                              "github.ref_name != github.event.repository.default_branch }}", jobs[name])
+
     def test_only_successful_default_branch_code_can_publish_components(self):
         native = self.native_workflow()
         body = native.split("- name: Stage verified Native components without locks", 1)[1].split("- name:", 1)[0]
