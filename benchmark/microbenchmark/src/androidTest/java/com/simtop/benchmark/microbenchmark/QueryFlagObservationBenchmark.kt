@@ -19,6 +19,7 @@ import com.simtop.billionbeers.network.models.BeersApiResponseItem
 import com.simtop.billionbeers.network.models.BeersPage
 import com.simtop.billionbeers.network.remotesources.BeersRemoteSource
 import com.simtop.billionbeers.shared.presentation.cachedSearch
+import com.simtop.billionbeers.storage.api.BeersStorage
 import com.simtop.billionbeers.storage.api.StoredBeer
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
@@ -126,7 +127,13 @@ class QueryFlagObservationBenchmark {
         val language = LanguageProvider { "en" }
         val logger = NoOpLogger()
         val localSource = BeersLocalSourceImpl(database)
-        val repository = repository(localSource, language, logger)
+        val marks = SearchMarks()
+        val storage = object : BeersStorage by localSource {
+            override fun observeBeers() = localSource.observeBeers().onEach {
+                marks.stored = System.nanoTime()
+            }
+        }
+        val repository = repository(storage, language, logger)
         try {
             runBlocking {
                 val expected = (1..QUERY_RESULT_COUNT).map { "cached-$it" }.toSet()
@@ -140,13 +147,14 @@ class QueryFlagObservationBenchmark {
                 val emissions = Channel<List<Beer>>(Channel.RENDEZVOUS)
                 val first = Samples()
                 val update = Samples()
-                var mappedRows = 0
                 val observed = object : BeersRepository by repository {
-                    override fun observeBeers() = repository.observeBeers().onEach { mappedRows = it.size }
+                    override fun observeBeers() = repository.observeBeers().onEach {
+                        marks.mapped = System.nanoTime()
+                        marks.rows = it.size
+                    }
                 }
                 repeat(WARMUPS + SAMPLE_COUNT) { index ->
                     val warmup = index < WARMUPS
-                    mappedRows = 0
                     first.start()
                     val collector = launch(start = CoroutineStart.UNDISPATCHED) {
                         observed.cachedSearch(query).collect { state ->
@@ -156,14 +164,13 @@ class QueryFlagObservationBenchmark {
                     }
                     try {
                         val initial = withTimeout(30_000) { emissions.receive() }
-                        first.finish(warmup, mappedRows)
+                        first.finish(warmup, marks)
                         check(initial.size == expected.size && initial.map { it.id }.toSet() == expected)
                         val changed = unrelated.copy(isFavorite = index % 2 == 0)
-                        mappedRows = 0
                         update.start()
                         check(repository.updateFavorite(changed) == Either.Right(Unit))
                         val refreshed = withTimeout(30_000) { emissions.receive() }
-                        update.finish(warmup, mappedRows)
+                        update.finish(warmup, marks)
                         check(initial == refreshed)
                     } finally {
                         collector.cancelAndJoin()
@@ -177,12 +184,22 @@ class QueryFlagObservationBenchmark {
         }
     }
 
+    // Boundaries are measured on the same collector, without another query or subscription.
+    private class SearchMarks {
+        var stored = 0L
+        var mapped = 0L
+        var rows = 0
+    }
+
     // ART counts bytes allocated across the process, including Room worker threads.
     private class Samples {
         private var started = 0L
         private var before = 0L
         private val nanos = mutableListOf<Long>()
         private val bytes = mutableListOf<Long>()
+        private val storageNanos = mutableListOf<Long>()
+        private val mappingNanos = mutableListOf<Long>()
+        private val resultNanos = mutableListOf<Long>()
         private val mapped = mutableListOf<Int>()
 
         fun start() {
@@ -190,13 +207,17 @@ class QueryFlagObservationBenchmark {
             started = System.nanoTime()
         }
 
-        fun finish(warmup: Boolean, mappedRows: Int) {
-            val elapsed = System.nanoTime() - started
+        fun finish(warmup: Boolean, marks: SearchMarks) {
+            val end = System.nanoTime()
             val allocated = allocatedBytes() - before
+            check(marks.stored in started..marks.mapped && marks.mapped <= end)
             if (!warmup) {
-                nanos += elapsed
+                storageNanos += marks.stored - started
+                mappingNanos += marks.mapped - marks.stored
+                resultNanos += end - marks.mapped
+                nanos += end - started
                 bytes += allocated
-                mapped += mappedRows
+                mapped += marks.rows
             }
         }
 
@@ -208,7 +229,10 @@ class QueryFlagObservationBenchmark {
                 TAG,
                 "offline rows=$rows phase=$phase samples=${ordered.size} " +
                     "mappedRows=${mapped.distinct()} p50Ns=${ordered[median]} " +
-                    "p90Ns=${ordered[p90]} p50Bytes=${bytes.sorted()[median]}",
+                    "p90Ns=${ordered[p90]} p50Bytes=${bytes.sorted()[median]} " +
+                    "toStorageP50Ns=${storageNanos.sorted()[median]} " +
+                    "mappingP50Ns=${mappingNanos.sorted()[median]} " +
+                    "filterAndDeliveryP50Ns=${resultNanos.sorted()[median]}",
             )
         }
 
@@ -216,7 +240,7 @@ class QueryFlagObservationBenchmark {
     }
 
     private fun repository(
-        localSource: BeersLocalSourceImpl,
+        localSource: BeersStorage,
         language: LanguageProvider,
         logger: NoOpLogger,
     ) =
