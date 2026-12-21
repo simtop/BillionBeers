@@ -11,7 +11,9 @@ import com.simtop.core.core.EpochTimeProvider
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +40,63 @@ class BeersDatabaseJvmTest {
   fun tearDown() {
     db.close()
     databaseDirectory.deleteRecursively()
+  }
+
+  @Test
+  fun cachedSearchPreservesScanOrderAcrossBatchesAndIncludesDetailFlags() = runBlocking {
+    val source = BeersLocalSourceImpl(db)
+    val rows = (1100 downTo 1).map { beer("id-$it", "Café $it") }
+    db.beersDao().insertIgnoringConflicts(rows)
+    db
+      .beersDao()
+      .cacheBeersForDetail(
+        listOf(
+          beer("detail", "Gold", availability = false, isFavorite = true)
+            .copy(breweryName = "CAFÉ_%", styleName = "Porter")
+        )
+      )
+    val all = source.observeBeers().first()
+    val matches = source.observeMatchingBeers { name, brewery, _ ->
+      name.contains("CaFÉ", ignoreCase = true) || brewery.contains("_%")
+    }
+    assertEquals(all, matches.first())
+    val detail = source.observeMatchingBeers { _, _, style -> style == "Porter" }.first().single()
+    assertEquals("detail", detail.id)
+    assertTrue(detail.isFavorite)
+    assertFalse(detail.availability)
+    assertTrue(source.observeMatchingBeers { _, _, _ -> false }.first().isEmpty())
+    assertEquals(rows.size, source.observeCatalogBeers().first().size)
+  }
+
+  @Test
+  fun activeSearchTracksMembershipAndFavoriteChanges() = runBlocking {
+    val dao = db.beersDao()
+    val source = BeersLocalSourceImpl(db)
+    val hit = beer("hit", "Target")
+    var emissions = 0
+    withTimeout(10_000) {
+      source
+        .observeMatchingBeers { name, _, _ -> name == hit.name }
+        .take(4)
+        .collect { results ->
+          when (emissions++) {
+            0 -> {
+              assertTrue(results.isEmpty())
+              dao.cacheBeersForDetail(listOf(hit))
+            }
+            1 -> {
+              assertFalse(results.single().isFavorite)
+              dao.updateFavorite(hit.id, true)
+            }
+            2 -> {
+              assertTrue(results.single().isFavorite)
+              dao.cacheBeersForDetail(listOf(hit.copy(name = "Other")))
+            }
+            3 -> assertTrue(results.isEmpty())
+          }
+        }
+    }
+    assertEquals(4, emissions)
   }
 
   @Test

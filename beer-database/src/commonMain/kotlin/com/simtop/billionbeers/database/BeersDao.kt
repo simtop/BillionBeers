@@ -15,10 +15,40 @@ import com.simtop.billionbeers.storage.api.MAX_STORED_FILTER_PRESETS
 import com.simtop.billionbeers.storage.api.StoredFavoriteBeerPreview
 import kotlinx.coroutines.flow.Flow
 
+private const val SEARCH_BATCH_SIZE = 900
+
+internal data class SearchRow(
+  val position: Long,
+  val name: String,
+  val breweryName: String,
+  val styleName: String,
+)
+
 @Dao
 abstract class BeersDao {
 
   @Query("SELECT * FROM beers") abstract fun getAllBeers(): Flow<List<BeerDbModel>>
+
+  @Query(
+    "SELECT rowid AS position, name, brewery_name AS breweryName, style_name AS styleName " +
+      "FROM beers ORDER BY rowid"
+  )
+  internal abstract suspend fun searchRows(): List<SearchRow>
+
+  @Query("SELECT * FROM beers WHERE rowid IN (:positions) ORDER BY rowid")
+  internal abstract suspend fun beersAt(positions: List<Long>): List<BeerDbModel>
+
+  // Keep rowids local to one snapshot. Both reads follow the original table scan order.
+  @Transaction
+  internal open suspend fun matchingBeers(
+    matches: (name: String, breweryName: String, styleName: String) -> Boolean
+  ): List<BeerDbModel> {
+    val positions =
+      searchRows().mapNotNull { row ->
+        row.position.takeIf { matches(row.name, row.breweryName, row.styleName) }
+      }
+    return positions.chunked(SEARCH_BATCH_SIZE).flatMap { beersAt(it) }
+  }
 
   @Query("SELECT * FROM beers WHERE id = :id")
   abstract suspend fun getBeerById(id: String): BeerDbModel?

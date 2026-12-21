@@ -14,19 +14,17 @@ import kotlinx.coroutines.flow.map
 fun BeersRepository.cachedSearch(
   query: BeersQuery,
   styleName: String? = null,
-): Flow<CommonUiState<PagedListUiModel<Beer>>> =
-  observeBeers()
-    .map<List<Beer>, CommonUiState<PagedListUiModel<Beer>>> { beers ->
-      val term = query.search.orEmpty()
-      val matches = beers.filter { beer ->
-        (query.styleId == null || beer.styleName.equals(styleName, ignoreCase = true)) &&
-          (beer.name.contains(term, ignoreCase = true) ||
-            beer.breweryName.contains(term, ignoreCase = true) ||
-            beer.styleName.contains(term, ignoreCase = true))
-      }
-      CommonUiState.Success(PagedListUiModel(items = matches))
-    }
-    .retryWithErrorState { CommonUiState.Error(errorKey = CommonUiErrorKey.FailedToLoadBeers) }
+): Flow<CommonUiState<PagedListUiModel<Beer>>> = observeMatchingBeers { name, brewery, style ->
+  val term = query.search.orEmpty()
+  (query.styleId == null || style.equals(styleName, ignoreCase = true)) &&
+    (name.contains(term, ignoreCase = true) ||
+      brewery.contains(term, ignoreCase = true) ||
+      style.contains(term, ignoreCase = true))
+}
+  .map<List<Beer>, CommonUiState<PagedListUiModel<Beer>>> { matches ->
+    CommonUiState.Success(PagedListUiModel(items = matches))
+  }
+  .retryWithErrorState { CommonUiState.Error(errorKey = CommonUiErrorKey.FailedToLoadBeers) }
 
 fun String.searchTermOrNull(): String? = trim().takeIf { it.length >= MIN_QUERY_LENGTH }
 

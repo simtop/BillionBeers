@@ -258,6 +258,13 @@ class BeersRepositoryImpl(
       list.map { beersMapper.fromStoredBeerToBeer(it) }
     }
 
+  override fun observeMatchingBeers(
+    matches: (name: String, breweryName: String, styleName: String) -> Boolean
+  ): Flow<List<Beer>> =
+    beersStorage.observeMatchingBeers(matches).map { beers ->
+      beers.map(beersMapper::fromStoredBeerToBeer)
+    }
+
   override fun observeLocalFlags(ids: Set<String>): Flow<List<BeerLocalFlags>> =
     beersStorage.observeLocalFlags(ids).map { flags ->
       flags.map { BeerLocalFlags(it.id, it.availability, it.isFavorite) }

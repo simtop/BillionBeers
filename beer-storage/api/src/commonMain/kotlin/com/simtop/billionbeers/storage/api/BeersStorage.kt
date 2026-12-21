@@ -18,6 +18,14 @@ class FilterPresetCapacityReachedException :
 interface BeersStorage {
   fun observeBeers(): Flow<List<StoredBeer>>
 
+  /** Pure text predicate, evaluated in storage order including detail-only beers. */
+  fun observeMatchingBeers(
+    matches: (name: String, breweryName: String, styleName: String) -> Boolean
+  ): Flow<List<StoredBeer>> =
+    observeBeers().map { beers ->
+      beers.filter { matches(it.name, it.breweryName, it.styleName) }
+    }
+
   /**
    * Observes local-only fields for the requested IDs. Backends with indexed reads should override
    * this fallback, which scans their full beer observation.
