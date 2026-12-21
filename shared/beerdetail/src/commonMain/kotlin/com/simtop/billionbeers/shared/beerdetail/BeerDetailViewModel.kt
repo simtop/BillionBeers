@@ -5,15 +5,20 @@ import androidx.lifecycle.viewModelScope
 import com.simtop.billionbeers.domain.errors.UpdateAvailabilityError
 import com.simtop.billionbeers.domain.errors.UpdateFavoriteError
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.domain.models.BeerLocalFlags
 import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
+import com.simtop.core.core.retryWithErrorState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +54,7 @@ open class BeerDetailViewModel(
   private var loadJob: Job? = null
 
   init {
-    if (initialBeer == null) retryLoad()
+    if (initialBeer == null) retryLoad() else observeLocalFlags()
   }
 
   fun retryLoad() {
@@ -63,6 +68,7 @@ open class BeerDetailViewModel(
         } else {
           lastCommittedBeer = beer
           setBeer(beer)
+          observeLocalFlags()
         }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -72,11 +78,41 @@ open class BeerDetailViewModel(
     }
   }
 
+  private fun observeLocalFlags() {
+    viewModelScope.launch {
+      _beerDetailViewState.subscriptionCount
+        .map { it > 0 }
+        .distinctUntilChanged()
+        .collectLatest { visible ->
+          if (!visible) return@collectLatest
+          beersRepository
+            .observeLocalFlags(setOf(beerId))
+            .map { flags -> flags.firstOrNull { it.id == beerId } }
+            .retryWithErrorState { null }
+            .collect { flags -> flags?.let(::applyLocalFlags) }
+        }
+    }
+  }
+
+  private fun applyLocalFlags(flags: BeerLocalFlags) {
+    val current = currentBeer
+    // Refresh the rollback values even when a pending edit owns the displayed field.
+    lastCommittedBeer =
+      current.copy(availability = flags.availability, isFavorite = flags.isFavorite)
+    val updated =
+      current.copy(
+        availability =
+          if (availabilityUpdateMutex.isLocked) current.availability else flags.availability,
+        isFavorite = if (favoriteUpdateMutex.isLocked) current.isFavorite else flags.isFavorite,
+      )
+    if (updated != current) setBeer(updated)
+  }
+
   fun updateAvailability() {
     viewModelScope.launch {
       val version = ++availabilityUpdateVersion
       availabilityUpdateMutex.withLock {
-        val current = currentBeer()
+        val current = currentBeer
         val newAvailability = !current.availability
         val updated = current.copy(availability = newAvailability)
         setBeer(updated)
@@ -93,7 +129,7 @@ open class BeerDetailViewModel(
     viewModelScope.launch {
       val version = ++favoriteUpdateVersion
       favoriteUpdateMutex.withLock {
-        val current = currentBeer()
+        val current = currentBeer
         val newFavorite = !current.isFavorite
         val updated = current.copy(isFavorite = newFavorite)
         setBeer(updated)
@@ -108,14 +144,15 @@ open class BeerDetailViewModel(
 
   protected fun restoreBeer(beer: Beer) {
     lastCommittedBeer = beer
-    if (beer != currentBeer()) setBeer(beer)
+    if (beer != currentBeer) setBeer(beer)
   }
 
-  private fun currentBeer(): Beer =
-    when (val state = _beerDetailViewState.value) {
-      is CommonUiState.Success -> state.data
-      else -> checkNotNull(lastKnownBeer) { "Beer $beerId has not loaded" }
-    }
+  private val currentBeer: Beer
+    get() =
+      when (val state = _beerDetailViewState.value) {
+        is CommonUiState.Success -> state.data
+        else -> checkNotNull(lastKnownBeer) { "Beer $beerId has not loaded" }
+      }
 
   private fun setBeer(beer: Beer) {
     lastKnownBeer = beer
@@ -132,8 +169,8 @@ open class BeerDetailViewModel(
   ) {
     when (result) {
       is Either.Left -> {
-        if (version == favoriteUpdateVersion && currentBeer().isFavorite == optimisticFavorite) {
-          setBeer(currentBeer().copy(isFavorite = checkNotNull(lastCommittedBeer).isFavorite))
+        if (version == favoriteUpdateVersion && currentBeer.isFavorite == optimisticFavorite) {
+          setBeer(currentBeer.copy(isFavorite = checkNotNull(lastCommittedBeer).isFavorite))
         }
         _events.send(BeerDetailEvent.ShowError(BeerDetailError.FavoriteUpdate))
       }
@@ -152,10 +189,9 @@ open class BeerDetailViewModel(
     when (result) {
       is Either.Left -> {
         if (
-          version == availabilityUpdateVersion &&
-            currentBeer().availability == optimisticAvailability
+          version == availabilityUpdateVersion && currentBeer.availability == optimisticAvailability
         ) {
-          setBeer(currentBeer().copy(availability = checkNotNull(lastCommittedBeer).availability))
+          setBeer(currentBeer.copy(availability = checkNotNull(lastCommittedBeer).availability))
         }
         _events.send(BeerDetailEvent.ShowError(BeerDetailError.AvailabilityUpdate))
       }

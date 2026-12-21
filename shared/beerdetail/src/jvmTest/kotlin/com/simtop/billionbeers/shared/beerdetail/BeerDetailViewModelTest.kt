@@ -12,10 +12,13 @@ import com.simtop.billionbeers.testing.domain.fakeException
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -30,6 +33,87 @@ internal class BeerDetailViewModelTest {
   @JvmField @RegisterExtension val mainDispatcher = MainDispatcherExtension()
   private val testDispatcher
     get() = mainDispatcher.testDispatcher
+
+  @Test
+  fun `open detail follows stored flags and resumes after being covered`() =
+    runTest(testDispatcher) {
+      val initial = fakeBeerModel.copy(isFavorite = false, availability = false)
+      val repository = FakeBeersRepository(listOf(initial))
+      val model = BeerDetailViewModel(repository, initial.id)
+      testDispatcher.scheduler.runCurrent()
+      val favorite = initial.copy(isFavorite = true)
+      model.beerDetailViewState.test {
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
+        testDispatcher.scheduler.runCurrent()
+        repository.setBeers(listOf(favorite.copy(id = "other")))
+        testDispatcher.scheduler.runCurrent()
+        expectNoEvents()
+        repository.setBeers(listOf(favorite))
+        testDispatcher.scheduler.runCurrent()
+        expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(favorite))
+        cancelAndIgnoreRemainingEvents()
+      }
+      testDispatcher.scheduler.runCurrent()
+      repository.setBeers(listOf(initial))
+      testDispatcher.scheduler.runCurrent()
+      expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(favorite))
+      model.beerDetailViewState.test {
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(favorite))
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
+      }
+    }
+
+  @Test
+  fun `a pending favorite keeps its optimistic value while availability changes`() =
+    runTest(testDispatcher) {
+      val initial = fakeBeerModel.copy(isFavorite = false, availability = false)
+      val stored = FakeBeersRepository(listOf(initial))
+      val release = CompletableDeferred<Unit>()
+      val repository =
+        object : BeersRepository by stored {
+          override suspend fun updateFavorite(beer: Beer): Either<UpdateFavoriteError, Unit> {
+            release.await()
+            return Either.Left(UpdateFavoriteError.Unknown(fakeException))
+          }
+        }
+      val model = BeerDetailViewModel(repository, initial.id)
+      testDispatcher.scheduler.runCurrent()
+      model.beerDetailViewState.test {
+        awaitItem()
+        model.updateFavorite()
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial.copy(isFavorite = true)))
+        val available = initial.copy(availability = true)
+        stored.setBeers(listOf(available))
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(available.copy(isFavorite = true)))
+        release.complete(Unit)
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(available))
+      }
+    }
+
+  @Test
+  fun `transient flag failure recovers and updates the rollback value`() =
+    runTest(testDispatcher) {
+      val initial = fakeBeerModel.copy(isFavorite = false)
+      val favorite = initial.copy(isFavorite = true)
+      val repository = FakeBeersRepository(listOf(initial))
+      var attempts = 0
+      repository.setBeersObservationFlow(
+        flow {
+          if (++attempts == 1) throw fakeException
+          emit(listOf(favorite))
+        }
+      )
+      val model = BeerDetailViewModel(repository, initial.id)
+      testDispatcher.scheduler.runCurrent()
+      model.beerDetailViewState.test {
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(favorite))
+        repository.setExceptionToThrow(fakeException)
+        model.updateFavorite()
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
+        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(favorite))
+      }
+    }
 
   @Test
   fun `when creating viewmodel we get success state`() =
@@ -166,6 +250,7 @@ internal class BeerDetailViewModelTest {
   fun `failed favorite update rolls back and emits error event`() =
     runTest(testDispatcher) {
       val repository = mockk<BeersRepository>()
+      every { repository.observeLocalFlags(setOf(fakeBeerModel.id)) } returns emptyFlow()
       val toggledBeer = fakeBeerModel.copy(isFavorite = !fakeBeerModel.isFavorite)
       coEvery { repository.updateFavorite(toggledBeer) } returns
         Either.Left(UpdateFavoriteError.Unknown(fakeException))
