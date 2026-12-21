@@ -4,19 +4,24 @@ pluginManagement {
         google()
         mavenCentral()
 
-        // The Plugin Portal publishes different POMs for these markers. Verification pins
-        // Maven Central's bytes, including when CI needs a fallback for a missing marker.
-        val kotlinMarkers = listOf("org.jetbrains.kotlin.plugin.compose", "org.jetbrains.kotlin.plugin.serialization")
+        // Only the serialization marker needs the Central fallback. The Plugin Portal
+        // publishes a different POM from the one pinned by dependency verification.
+        val serialization = "org.jetbrains.kotlin.plugin.serialization"
         if (System.getenv("BB_KOTLIN_PLUGIN_MIRROR") == "true") {
             maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-                content {
-                    kotlinMarkers.forEach { id -> includeModule(id, "$id.gradle.plugin") }
-                }
+                content { includeModule(serialization, "$serialization.gradle.plugin") }
             }
         }
         gradlePluginPortal {
+            content { excludeModule(serialization, "$serialization.gradle.plugin") }
+        }
+
+        // The convention build already supplies the Compose compiler implementation.
+        // Keep versioned marker lookups out of root configuration, even on warm runners.
+        all {
             content {
-                kotlinMarkers.forEach { id -> excludeModule(id, "$id.gradle.plugin") }
+                val compose = "org.jetbrains.kotlin.plugin.compose"
+                excludeModule(compose, "$compose.gradle.plugin")
             }
         }
     }
