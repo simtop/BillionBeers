@@ -121,6 +121,33 @@ class QueryFlagObservationBenchmark {
     @Test
     fun offlineSearchWith25000Rows() = measureOfflineSearch(25_000)
 
+    // Independent reads of the same fixture. Cursor traversal includes SQLite and window fills.
+    private suspend fun profileReads(database: BeersDatabase, source: BeersStorage, rows: Int) {
+        val sqlite = database.openHelper.readableDatabase
+        suspend fun sample(stage: String, read: suspend () -> Int) {
+            val times = mutableListOf<Long>()
+            repeat(WARMUPS + SAMPLE_COUNT) { iteration ->
+                val start = System.nanoTime()
+                val count = read()
+                val elapsed = System.nanoTime() - start
+                check(count == rows)
+                if (iteration >= WARMUPS) times += elapsed
+            }
+            times.sort()
+            Log.i(TAG, "reads rows=$rows stage=$stage p50Ns=${times[SAMPLE_COUNT / 2 - 1]} " +
+                "p90Ns=${times[SAMPLE_COUNT * 9 / 10 - 1]}")
+        }
+        sample("cursor") {
+            sqlite.query("SELECT * FROM beers").use { cursor ->
+                var count = 0
+                while (cursor.moveToNext()) count++
+                count
+            }
+        }
+        sample("entities") { database.beersDao().getAllBeers().first().size }
+        sample("stored") { source.observeBeers().first().size }
+    }
+
     private fun measureOfflineSearch(rows: Int) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, BeersDatabase::class.java).build()
@@ -129,7 +156,9 @@ class QueryFlagObservationBenchmark {
         val localSource = BeersLocalSourceImpl(database)
         val marks = SearchMarks()
         val storage = object : BeersStorage by localSource {
-            override fun observeBeers() = localSource.observeBeers().onEach {
+            override fun observeMatchingBeers(
+                matches: (name: String, breweryName: String, styleName: String) -> Boolean,
+            ) = localSource.observeMatchingBeers(matches).onEach {
                 marks.stored = System.nanoTime()
             }
         }
@@ -142,13 +171,16 @@ class QueryFlagObservationBenchmark {
                     if (beer.id in expected) beer.copy(name = "Target $id") else beer
                 }
                 localSource.cacheBeersForDetail(seed)
+                profileReads(database, localSource, rows)
                 val unrelated = checkNotNull(repository.getBeerById("cached-$rows"))
                 val query = BeersQuery(search = "target")
                 val emissions = Channel<List<Beer>>(Channel.RENDEZVOUS)
                 val first = Samples()
                 val update = Samples()
                 val observed = object : BeersRepository by repository {
-                    override fun observeBeers() = repository.observeBeers().onEach {
+                    override fun observeMatchingBeers(
+                        matches: (name: String, breweryName: String, styleName: String) -> Boolean,
+                    ) = repository.observeMatchingBeers(matches).onEach {
                         marks.mapped = System.nanoTime()
                         marks.rows = it.size
                     }
@@ -210,6 +242,7 @@ class QueryFlagObservationBenchmark {
         fun finish(warmup: Boolean, marks: SearchMarks) {
             val end = System.nanoTime()
             val allocated = allocatedBytes() - before
+            check(marks.rows == QUERY_RESULT_COUNT) { "Mapped ${marks.rows} rows for $QUERY_RESULT_COUNT matches" }
             check(marks.stored in started..marks.mapped && marks.mapped <= end)
             if (!warmup) {
                 storageNanos += marks.stored - started

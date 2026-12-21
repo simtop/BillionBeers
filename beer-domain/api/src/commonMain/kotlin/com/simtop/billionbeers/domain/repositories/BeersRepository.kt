@@ -23,6 +23,14 @@ interface BeersRepository {
 
   fun observeBeers(): Flow<List<Beer>>
 
+  /** Pure text predicate, evaluated in storage order including detail-only beers. */
+  fun observeMatchingBeers(
+    matches: (name: String, breweryName: String, styleName: String) -> Boolean
+  ): Flow<List<Beer>> =
+    observeBeers().map { beers ->
+      beers.filter { matches(it.name, it.breweryName, it.styleName) }
+    }
+
   /**
    * Observes local-only fields for the requested IDs; implementations may provide a broad fallback.
    */

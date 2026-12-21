@@ -29,6 +29,13 @@ class BeersLocalSourceImpl(
   override fun observeBeers(): Flow<List<StoredBeer>> =
     db.beersDao().getAllBeers().map { beers -> beers.map { it.toStoredBeer() } }
 
+  override fun observeMatchingBeers(
+    matches: (name: String, breweryName: String, styleName: String) -> Boolean
+  ): Flow<List<StoredBeer>> =
+    db.invalidationTracker.createFlow("beers").map {
+      db.beersDao().matchingBeers(matches).map { it.toStoredBeer() }
+    }
+
   override fun observeLocalFlags(ids: Set<String>): Flow<List<StoredBeerLocalFlags>> =
     if (ids.isEmpty()) flowOf(emptyList())
     else {
