@@ -315,6 +315,19 @@ The first successful full master validation seeds the cache; until then, runs co
 Runner-image changes deliberately require a new entry. If post-merge result reuse keeps skipping
 Native after invalidation, a manual master dispatch with `force_full=true` refreshes it.
 
+Gradle snapshots and Native components share repository cache storage. On December 21,
+two PR builds missed a previously restored Native key. After master republished it, Gradle
+dependencies and transforms accounted for 9.21 GB of an 11.40 GB snapshot. The screenshot
+job alone wrote another 1.28 GB of those entries after restoring a similar volume.
+The inventory cannot establish the cause of an individual miss.
+
+Keep Detekt, dependency guard and screenshot Gradle caches read-only even on master.
+These jobs can still restore existing entries and use cross-job fallback. Unit, instrumented,
+Android Lint and Native builds retain their existing publishing rules. Compare unchanged-key
+misses and master cache volume alongside dependency fetch failures and elapsed time in the
+three affected jobs. Restore individual writers if their extra downloads outweigh the benefit.
+Never relax Native identity checks to recover a miss.
+
 ## Consequences
 
 Validated live rather than by argument. A docs-only push skipped all five lanes with the gate

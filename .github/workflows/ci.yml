@@ -380,7 +380,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ inputs.tested_sha != '' || github.ref_name != github.event.repository.default_branch }}
+          # Preserve shared cache space for Native components (ADR 0008 §10).
+          cache-read-only: true
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -473,7 +474,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ inputs.tested_sha != '' || github.ref_name != github.event.repository.default_branch }}
+          # Preserve shared cache space for Native components (ADR 0008 §10).
+          cache-read-only: true
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -831,7 +833,8 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: wrapper
-          cache-read-only: ${{ inputs.tested_sha != '' || github.ref_name != github.event.repository.default_branch }}
+          # Preserve shared cache space for Native components (ADR 0008 §10).
+          cache-read-only: true
 
       - name: Make gradlew executable
         run: chmod +x gradlew
