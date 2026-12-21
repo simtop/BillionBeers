@@ -12,13 +12,13 @@ import com.simtop.billionbeers.testing.domain.fakeException
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.Either
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -42,25 +42,22 @@ internal class BeerDetailViewModelTest {
       val model = BeerDetailViewModel(repository, initial.id)
       testDispatcher.scheduler.runCurrent()
       val favorite = initial.copy(isFavorite = true)
-      model.beerDetailViewState.test {
-        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
-        testDispatcher.scheduler.runCurrent()
-        repository.setBeers(listOf(favorite.copy(id = "other")))
-        testDispatcher.scheduler.runCurrent()
-        expectNoEvents()
-        repository.setBeers(listOf(favorite))
-        testDispatcher.scheduler.runCurrent()
-        expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(favorite))
-        cancelAndIgnoreRemainingEvents()
-      }
+      val observation = backgroundScope.launch { model.observeLocalFlags() }
       testDispatcher.scheduler.runCurrent()
+      repository.setBeers(listOf(favorite.copy(id = "other")))
+      testDispatcher.scheduler.runCurrent()
+      expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(initial))
+      repository.setBeers(listOf(favorite))
+      testDispatcher.scheduler.runCurrent()
+      expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(favorite))
+
+      observation.cancelAndJoin()
       repository.setBeers(listOf(initial))
       testDispatcher.scheduler.runCurrent()
       expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(favorite))
-      model.beerDetailViewState.test {
-        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(favorite))
-        expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
-      }
+      backgroundScope.launch { model.observeLocalFlags() }
+      testDispatcher.scheduler.runCurrent()
+      expectThat(model.beerDetailViewState.value).isEqualTo(CommonUiState.Success(initial))
     }
 
   @Test
@@ -77,6 +74,7 @@ internal class BeerDetailViewModelTest {
           }
         }
       val model = BeerDetailViewModel(repository, initial.id)
+      backgroundScope.launch { model.observeLocalFlags() }
       testDispatcher.scheduler.runCurrent()
       model.beerDetailViewState.test {
         awaitItem()
@@ -104,6 +102,7 @@ internal class BeerDetailViewModelTest {
         }
       )
       val model = BeerDetailViewModel(repository, initial.id)
+      backgroundScope.launch { model.observeLocalFlags() }
       testDispatcher.scheduler.runCurrent()
       model.beerDetailViewState.test {
         expectThat(awaitItem()).isEqualTo(CommonUiState.Success(initial))
@@ -250,7 +249,6 @@ internal class BeerDetailViewModelTest {
   fun `failed favorite update rolls back and emits error event`() =
     runTest(testDispatcher) {
       val repository = mockk<BeersRepository>()
-      every { repository.observeLocalFlags(setOf(fakeBeerModel.id)) } returns emptyFlow()
       val toggledBeer = fakeBeerModel.copy(isFavorite = !fakeBeerModel.isFavorite)
       coEvery { repository.updateFavorite(toggledBeer) } returns
         Either.Left(UpdateFavoriteError.Unknown(fakeException))

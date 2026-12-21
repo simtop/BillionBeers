@@ -16,8 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -54,7 +53,7 @@ open class BeerDetailViewModel(
   private var loadJob: Job? = null
 
   init {
-    if (initialBeer == null) retryLoad() else observeLocalFlags()
+    if (initialBeer == null) retryLoad()
   }
 
   fun retryLoad() {
@@ -68,7 +67,6 @@ open class BeerDetailViewModel(
         } else {
           lastCommittedBeer = beer
           setBeer(beer)
-          observeLocalFlags()
         }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -78,20 +76,16 @@ open class BeerDetailViewModel(
     }
   }
 
-  private fun observeLocalFlags() {
-    viewModelScope.launch {
-      _beerDetailViewState.subscriptionCount
-        .map { it > 0 }
-        .distinctUntilChanged()
-        .collectLatest { visible ->
-          if (!visible) return@collectLatest
-          beersRepository
-            .observeLocalFlags(setOf(beerId))
-            .map { flags -> flags.firstOrNull { it.id == beerId } }
-            .retryWithErrorState { null }
-            .collect { flags -> flags?.let(::applyLocalFlags) }
-        }
-    }
+  /**
+   * Collect while a shared host displays this detail. Wait for a successful initial load or retry.
+   */
+  suspend fun observeLocalFlags() {
+    beerDetailViewState.first { it is CommonUiState.Success }
+    beersRepository
+      .observeLocalFlags(setOf(beerId))
+      .map { flags -> flags.firstOrNull { it.id == beerId } }
+      .retryWithErrorState { null }
+      .collect { flags -> flags?.let(::applyLocalFlags) }
   }
 
   private fun applyLocalFlags(flags: BeerLocalFlags) {
