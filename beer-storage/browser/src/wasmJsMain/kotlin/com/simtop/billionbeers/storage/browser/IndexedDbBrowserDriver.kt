@@ -17,11 +17,11 @@ internal suspend fun executeIndexedDb(
 internal fun registerInvalidationListener(
   databaseName: String,
   source: String,
-  callback: () -> Unit,
-): Int = registerInvalidationListenerJs(databaseName, source, callback)
+  callback: (String) -> Unit,
+): Int = registerInvalidationListenerJs(databaseName, source) { callback(it.toString()) }
 
-internal fun publishInvalidation(databaseName: String, source: String) =
-  publishInvalidationJs(databaseName, source)
+internal fun publishInvalidation(databaseName: String, source: String, flagId: String) =
+  publishInvalidationJs(databaseName, source, flagId)
 
 internal fun createInvalidationSource(): String = createInvalidationSourceJs().toString()
 
@@ -379,13 +379,14 @@ private external fun executeIndexedDbJs(
   let onStorage = null;
   let onVisibility = null;
   let onPageShow = null;
-  const notify = (eventSource) => {
-    if (eventSource !== source) callback();
+  const notify = message => {
+    if (message && message.source === source) return;
+    callback(message && typeof message.source === 'string' && typeof message.flagId === 'string' ? message.flagId : '');
   };
   if (typeof BroadcastChannel !== 'undefined') {
     try {
       channel = new BroadcastChannel(channelName);
-      onMessage = event => notify(event.data && event.data.source);
+      onMessage = event => notify(event.data);
       channel.addEventListener('message', onMessage);
     } catch (_) {
       channel = null;
@@ -393,33 +394,33 @@ private external fun executeIndexedDbJs(
   }
   if (!channel && typeof window !== 'undefined') {
     onStorage = event => {
-      if (event.key !== channelName) return;
-      let eventSource = null;
-      try { eventSource = JSON.parse(event.newValue || '{}').source; } catch (_) {}
-      notify(eventSource);
+      if (event.key !== channelName || event.newValue === null) return;
+      let message = null;
+      try { message = JSON.parse(event.newValue); } catch (_) {}
+      notify(message);
     };
     window.addEventListener('storage', onStorage);
   }
   if (typeof document !== 'undefined') {
     onVisibility = () => {
-      if (document.visibilityState === 'visible') callback();
+      if (document.visibilityState === 'visible') callback('');
     };
     document.addEventListener('visibilitychange', onVisibility);
   }
   if (typeof window !== 'undefined') {
-    onPageShow = () => callback();
+    onPageShow = () => callback('');
     window.addEventListener('pageshow', onPageShow);
   }
   listeners.set(id, {channel, onMessage, onStorage, onVisibility, onPageShow, channelName});
   return id;
 }
 """)
-private external fun registerInvalidationListenerJs(databaseName: String, source: String, callback: () -> Unit): Int
+private external fun registerInvalidationListenerJs(databaseName: String, source: String, callback: (JsString) -> Unit): Int
 
 @JsFun("""
-(name, source) => {
+(name, source, flagId) => {
   const channelName = 'billionbeers-storage:' + name;
-  const message = {source};
+  const message = flagId ? {source, flagId} : {source};
   let published = false;
   if (typeof BroadcastChannel !== 'undefined') {
     try {
@@ -435,7 +436,7 @@ private external fun registerInvalidationListenerJs(databaseName: String, source
   }
 }
 """)
-private external fun publishInvalidationJs(databaseName: String, source: String)
+private external fun publishInvalidationJs(databaseName: String, source: String, flagId: String)
 
 @JsFun("""
 () => {
