@@ -6,6 +6,18 @@ code from the default branch, never the PR checkout,
 its build scripts, or code from an artifact. Fork PRs do not receive comment-write permissions.
 Changes to this trusted reporter take effect after merging into the default branch.
 
+## While CI is running
+
+Open the run summary when a build step fails. Steps using `ci-step.sh` write the step name and a
+direct job link before exiting. This covers the timed phases, lint, dependency checks, formatting
+and Desktop packaging. The summary uses the final reporter's classifier on the last 2 MiB of
+command output. It flags verification failures, Maven Central rate limiting and assertion evidence
+without copying arbitrary log text. Follow the link for the complete log and check for other errors.
+
+This path needs no token, writes no PR comment and preserves the command exit code. It cannot
+run if checkout failed, the runner disappeared or a job was cancelled before starting. Use the
+final reporter for those cases and for evidence from other jobs and previous attempts.
+
 ## Comment lifecycle
 
 - The first actionable failure creates the comment. As other jobs finish, the **same comment**
