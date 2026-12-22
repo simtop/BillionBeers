@@ -35,6 +35,13 @@ open class BaseTestRobot(
   private val supportsActivityRecreation: Boolean = false,
 ) {
 
+  // Even a successful single-node lookup formats merged semantics on the calling thread.
+  // Wait once before entering main. Nested implicit waits would try to idle the UI from itself.
+  @OptIn(ExperimentalTestApi::class)
+  private fun withIdleSemantics(action: () -> Unit) {
+    composeTestRule.runOnIdle { composeTestRule.runWithoutImplicitWait(action) }
+  }
+
   /**
    * Fails if any node a user can activate reaches a screen reader unlabelled - no
    * `contentDescription`, no text, no editable text. That is the single most common Compose
@@ -56,7 +63,7 @@ open class BaseTestRobot(
    * the search screen did **not** change that result. One guaranteed false positive, zero true
    * positives. Revisit only with an ATF that accepts an `AccessibilityNodeInfo` root.
    */
-  fun assertEveryClickableIsLabelled() {
+  fun assertEveryClickableIsLabelled() = withIdleSemantics {
     val candidates =
       composeTestRule.onAllNodes(
         SemanticsMatcher("clickable node with no screen-reader label") { node ->
@@ -94,7 +101,7 @@ open class BaseTestRobot(
   }
 
   /** Fails when a displayed clickable target is smaller than the design-system minimum. */
-  fun assertEveryClickableMeetsMinimumTouchTarget() {
+  fun assertEveryClickableMeetsMinimumTouchTarget() = withIdleSemantics {
     val candidates =
       composeTestRule.onAllNodes(
         SemanticsMatcher("clickable node smaller than the minimum touch target") { node ->
@@ -138,19 +145,19 @@ open class BaseTestRobot(
   }
 
   fun clickOnNodeWithTag(testTag: String) {
-    composeTestRule.onNodeWithTag(testTag).performClick()
+    withIdleSemantics { composeTestRule.onNodeWithTag(testTag).performClick() }
     recreateActivityIfRequested()
     assertInteractiveNodesAreAccessible()
   }
 
   fun clickOnNodeWithText(text: String) {
-    composeTestRule.onNodeWithText(text).performClick()
+    withIdleSemantics { composeTestRule.onNodeWithText(text).performClick() }
     recreateActivityIfRequested()
     assertInteractiveNodesAreAccessible()
   }
 
   fun clickOnNodeWithContentDescription(label: String) {
-    composeTestRule.onNodeWithContentDescription(label).performClick()
+    withIdleSemantics { composeTestRule.onNodeWithContentDescription(label).performClick() }
     recreateActivityIfRequested()
     assertInteractiveNodesAreAccessible()
   }
