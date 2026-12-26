@@ -166,3 +166,16 @@ These are sums of task durations, including parallel work. They cannot estimate 
 or authorize skipped tests. Coverage, architecture, tablet journeys, release smoke, and shared
 compilation/setup retain their full scope. Narrower execution still needs omission probes and a
 separate decision under ADR 0008.
+
+## Unassigned macOS runners
+
+After a failed first CI attempt on a push to the current master, the recovery workflow
+waits five minutes before retrying a single unassigned Native or Desktop job and its
+dependents. It requires both hosted acquisition and arm64 capacity annotations, zero
+steps, runner ID zero and no other failure besides CI Gate. It checks again after
+waiting. A newer commit or another attempt stops recovery. The gate and tracking
+issue remain authoritative until verification passes.
+
+For another miss, inspect the job annotations before any manual retry. A failure
+after checkout needs its own diagnosis. Increasing the build timeout cannot help a
+job that never acquired a runner.
