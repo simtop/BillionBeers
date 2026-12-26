@@ -179,3 +179,12 @@ issue remain authoritative until verification passes.
 For another miss, inspect the job annotations before any manual retry. A failure
 after checkout needs its own diagnosis. Increasing the build timeout cannot help a
 job that never acquired a runner.
+
+The CI PR Diagnosis workflow publishes a read-only Mac timing table in its run
+summary for completed CI runs, including master. To reconstruct a report locally,
+run `python3 .github/scripts/report_mac_timing.py OWNER/REPO RUN_ID ATTEMPT`
+with authenticated GitHub CLI access. Use the last attempt to include all earlier
+requests. Skips and copied results are excluded. Wait measures creation to start,
+or creation to confirmed allocation failure. Execution measures start to completion
+on an assigned runner. Recovery includes time between attempts, including manual
+delay, from the first confirmed miss until that lane passes in the same run.
