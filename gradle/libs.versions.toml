@@ -243,7 +243,6 @@ kotlinPoetProcessor = ["kotlinpoet", "kotlinpoet-ksp"]
 
 [plugins]
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
-com-google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "com-google-devtools-ksp" }
 metro = { id = "dev.zacsweers.metro", version.ref = "dev-zacsweers-metro" }
 android-junit5 = { id = "de.mannodermaus.android-junit5", version.ref = "androidJunit5" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
