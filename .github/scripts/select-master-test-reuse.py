@@ -150,7 +150,7 @@ def load_proof(api, run, pr, repository):
         "pr_number": pr["number"],
         "pr_head": pr["head"]["sha"],
         "run_id": run["id"],
-        "run_attempt": 1,
+        "run_attempt": run["run_attempt"],
         "event": "pull_request",
         "workflow": ".github/workflows/ci.yml",
     }
@@ -184,8 +184,7 @@ def load_proof(api, run, pr, repository):
     return proof
 
 
-def validate_jobs(api, run):
-    jobs = api.pages(f"actions/runs/{run['id']}/jobs", "jobs")
+def index_jobs(jobs):
     by_name = {}
     for job in jobs:
         by_name.setdefault(job.get("name"), []).append(job)
@@ -196,18 +195,68 @@ def validate_jobs(api, run):
         raise ReuseRejected("source run has unexpected jobs")
     if any(len(items) != 1 for items in by_name.values()):
         raise ReuseRejected("source run has duplicate jobs")
-    for name, items in by_name.items():
-        job = items[0]
+    return {name: items[0] for name, items in by_name.items()}
+
+
+def validate_capacity_retry(api, run, latest):
+    first = index_jobs(api.pages(f"actions/runs/{run['id']}/attempts/1/jobs", "jobs"))
+    missed = [name for name in ("Native Tests (Apple)", "Desktop DMG Smoke (macOS)")
+              if first[name].get("conclusion") == "cancelled"]
+    if len(missed) != 1 or first["CI Gate"].get("conclusion") != "failure":
+        raise ReuseRejected("expected a single unassigned Mac and failed gate")
+    failed_steps = [step["name"] for step in first["CI Gate"]["steps"]
+                    if step["conclusion"] not in {"success", "skipped"}]
+    if failed_steps != ["Require the expected CI jobs to succeed"]:
+        raise ReuseRejected("unexpected first gate failure")
+    mac = missed[0]
+    job = first[mac]
+    if not (job.get("labels") == ["macos-15"] and job.get("runner_id") == 0
+            and job.get("steps") == [] and type(job.get("id")) is int):
+        raise ReuseRejected("first Mac job may have executed")
+    messages = {a["message"] for a in api.pages(f"check-runs/{job['id']}/annotations", None)}
+    if not {
+        "The job was not acquired by Runner of type hosted even after multiple attempts",
+        "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+    } <= messages:
+        raise ReuseRejected("missing hosted Mac capacity evidence")
+
+    if latest[mac].get("labels") != job["labels"]:
+        raise ReuseRejected("Mac runner label changed on retry")
+    for name, original in first.items():
+        current = latest[name]
+        for attempt, record in ((1, original), (2, current)):
+            if (record.get("run_id") != run["id"] or record.get("head_sha") != run["head_sha"]
+                    or record.get("run_attempt") != attempt or record.get("status") != "completed"):
+                raise ReuseRejected("inconsistent retry job identity")
+        if name in {mac, "CI Gate"}:
+            if current.get("conclusion") != "success" or current["started_at"] < original["completed_at"]:
+                raise ReuseRejected("missing successful execution after capacity miss")
+        elif original.get("conclusion") != current["conclusion"]:
+            raise ReuseRejected("unexpected change in job verdict on retry")
+        elif current["conclusion"] == "skipped":
+            continue
+        elif any(original[key] != current[key] for key in ("runner_id", "started_at", "completed_at", "steps")):
+            raise ReuseRejected("retry does not carry the original successful job")
+        if not (current["runner_id"] and current["steps"] and current["started_at"] and current["completed_at"]
+                and current["started_at"] <= current["completed_at"]):
+            raise ReuseRejected("missing execution evidence")
+
+
+def validate_jobs(api, run):
+    by_name = index_jobs(api.pages(f"actions/runs/{run['id']}/jobs", "jobs"))
+    for name, job in by_name.items():
         allowed_conclusions = CONDITIONAL_JOB_CONCLUSIONS.get(name, {"success"})
         if job.get("status") != "completed" or job.get("conclusion") not in allowed_conclusions:
             raise ReuseRejected(f"source job has an ineligible status or conclusion: {name}")
-    gate = by_name["CI Gate"][0]
+    if run["run_attempt"] == 2:
+        validate_capacity_retry(api, run, by_name)
+    gate = by_name["CI Gate"]
     steps = {step.get("name"): step for step in gate.get("steps", [])}
     for name in ("Checkout tested source for the verified result proof",
                  "Record verified test result", "Upload verified test result"):
         if steps.get(name, {}).get("conclusion") != "success":
             raise ReuseRejected(f"proof step did not succeed: {name}")
-    return by_name["Native Tests (Apple)"][0]
+    return by_name["Native Tests (Apple)"]
 
 
 def native_cache_retained(api, native_job):
@@ -283,8 +332,8 @@ def select(api, repository, current_sha, event, ref):
                 p.get("number") == pr["number"] for p in latest["pull_requests"]
             ))):
         raise ReuseRejected("newest PR CI run has an unexpected workflow, event, repository, or PR identity")
-    if latest.get("run_attempt") != 1:
-        raise ReuseRejected("post-merge reuse requires a first-attempt PR CI run")
+    if type(latest.get("run_attempt")) is not int or latest["run_attempt"] not in (1, 2):
+        raise ReuseRejected("post-merge reuse requires a first attempt or one verified Mac capacity retry")
     if latest.get("status") != "completed" or latest.get("conclusion") != "success":
         raise ReuseRejected("newest PR CI run for this head is not successful")
     native_job = validate_jobs(api, latest)
