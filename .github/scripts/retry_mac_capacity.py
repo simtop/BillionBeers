@@ -36,15 +36,17 @@ def eligible_job(repo, run_id):
     ):
         return None
     job = candidates[0]
+    return job["id"] if capacity_miss(repo, job) else None
+
+
+def capacity_miss(repo, job):
     if not (
         job["conclusion"] == "cancelled" and job["labels"] == ["macos-15"]
         and job["runner_id"] == 0 and job["steps"] == []
     ):
-        return None
+        return False
     annotations = get(f"{repo}/check-runs/{job['id']}/annotations")
-    if {ACQUISITION, CAPACITY} <= {a["message"] for a in annotations}:
-        return job["id"]
-    return None
+    return {ACQUISITION, CAPACITY} <= {a["message"] for a in annotations}
 
 
 def retry(repo, run_id):
