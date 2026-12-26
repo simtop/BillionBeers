@@ -188,3 +188,6 @@ requests. Skips and copied results are excluded. Wait measures creation to start
 or creation to confirmed allocation failure. Execution measures start to completion
 on an assigned runner. Recovery includes time between attempts, including manual
 delay, from the first confirmed miss until that lane passes in the same run.
+
+[ADR 0020](adr/0020-apple-runner-capacity.md) compares one and two dedicated
+workers and defines when to revisit hosted capacity.
