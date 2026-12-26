@@ -110,12 +110,23 @@ The selector independently resolves the merged PR, source run, required job resu
 checkout commit parents, tree, and workflow blobs through the GitHub API. The source workflow
 blob must also match the workflow at the PR base, so a PR cannot change its own proof producer and
 then authorize reuse after merge. The tested base must be the merged commit's first parent, and
-the source run must have succeeded on attempt 1 with every heavy lane and required static check
-executed successfully. Missing, stale, skipped, ambiguous, expired, or inconsistent evidence
+every heavy lane and required static check must have executed successfully. The source run
+must succeed on attempt 1 except for the single allocation retry described below. Missing, stale, skipped, ambiguous, expired, or inconsistent evidence
 runs the full suite. Pull requests, merge groups, and all other events keep the existing
 selection behavior. The dependency API job must succeed, and the master-only failure reporter
 must skip in the source PR run. The selector rejects missing, duplicate, or unexpected
 jobs. Logs identify validation rejections without exposing API or parser error details.
+
+A second successful attempt can qualify only when one Mac job never acquired a runner.
+GitHub must confirm both acquisition failure and arm64 capacity constraints. The first
+attempt must show zero steps and runner ID zero for that job. Only the expected-jobs
+check may fail in the first gate. The same run and head must then show a fresh success
+for that Mac job on the same label and a new successful gate with an attempt-two proof.
+Every other successful job must match its original verdict, runner, timestamps and steps.
+GitHub assigns copied results new job IDs, so a new ID alone cannot establish execution.
+This exception avoids repeating every heavy lane after a capacity miss like PR #645.
+Any other retry, changed evidence or unavailable annotation falls back to full validation.
+The exception leaves Desktop selection and Apple cache recovery unchanged.
 
 The proof is produced inline in the final `CI Gate`, after all required jobs succeed, then uploaded
 as a 30-day artifact. The `changes` job only consumes it for later master validation. The first

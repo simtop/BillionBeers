@@ -234,6 +234,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: read # confirm hosted Mac capacity annotations for post-merge reuse
       actions: read # reads the previous head's job conclusions for verdict adoption
       pull-requests: read # verifies a merged same-repository PR before reusing its tested tree
     outputs:

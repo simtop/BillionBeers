@@ -84,6 +84,7 @@ jobs:
     needs: resolve
     cache-mode: read
     permissions:
+      checks: read # confirm hosted Mac capacity annotations for post-merge reuse
       actions: read
       contents: read
       pull-requests: read

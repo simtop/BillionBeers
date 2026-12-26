@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Adversarial tests for verified post-merge CI result selection."""
 
+import copy
 import importlib.util
 import io
 import json
@@ -113,6 +114,10 @@ class FakeGitHub:
         raise AssertionError(path)
 
     def pages(self, path, key):
+        if path == "actions/runs/99/attempts/1/jobs":
+            return self.first
+        if path == "check-runs/123/annotations":
+            return self.annotations
         if path.startswith("commits/") and path.endswith("/pulls"):
             # GitHub's commits/{sha}/pulls response contains abbreviated PR resources.
             return [{"number": 17, "state": "closed", "merged_at": "2026-10-11T12:00:00Z"}]
@@ -332,9 +337,62 @@ class SelectMasterReuseTest(unittest.TestCase):
         self.api.runs.append(newer)
         self.assertRaises(ValueError, self.select)
         self.setUp()
-        self.api.run["run_attempt"] = 2
-        with self.assertRaisesRegex(ValueError, "requires a first-attempt PR CI run"):
+        self.api.run["run_attempt"] = 3
+        with self.assertRaisesRegex(ValueError, "one verified Mac capacity retry"):
             self.select()
+
+    def capacity_retry(self, mac="Native Tests (Apple)"):
+        api = self.api
+        api.proof["run_attempt"] = api.run["run_attempt"] = 2
+        api.artifacts[0]["name"] = f"{MODULE.ARTIFACT_PREFIX}99-2"
+        for job in api.jobs:
+            job.update(run_id=99, run_attempt=2, head_sha=SHA["head"], runner_id=8,
+                       started_at="2026-01-01T10:00:00Z", completed_at="2026-01-01T10:01:00Z")
+            if job["name"] == mac:
+                job.update(conclusion="success", labels=["macos-15"])
+            if not job["steps"] and job["conclusion"] == "success":
+                job["steps"] = [{"name": "Checkout", "conclusion": "success"}]
+        api.first = copy.deepcopy(api.jobs)
+        for job in api.first:
+            job["run_attempt"] = 1
+            if job["name"] in (mac, "CI Gate"):
+                job.update(started_at="2026-01-01T09:00:00Z", completed_at="2026-01-01T09:15:00Z")
+            if job["name"] == mac:
+                job.update(id=123, runner_id=0, conclusion="cancelled", steps=[])
+            if job["name"] == "CI Gate":
+                job.update(conclusion="failure", steps=[
+                    {"name": "Require the expected CI jobs to succeed", "conclusion": "failure"}])
+        api.annotations = [
+            {"message": "The job was not acquired by Runner of type hosted even after multiple attempts"},
+            {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."},
+        ]
+        return {job["name"]: job for job in api.first}
+
+    def test_exact_capacity_retry_still_requires_retained_native_cache(self):
+        for lane in ("Native Tests (Apple)", "Desktop DMG Smoke (macOS)"):
+            with self.subTest(lane=lane):
+                self.api = FakeGitHub()
+                self.capacity_retry(lane)
+                self.assertEqual((True, 99, 17, False), self.select())
+                self.api.caches.clear()
+                self.assertEqual((True, 99, 17, True), self.select())
+
+    def test_rejects_mixed_failures_copied_retry_and_stale_proof(self):
+        first = self.capacity_retry()
+        mac = first["Native Tests (Apple)"]
+        for job, changes in [
+            (mac, dict(runner_id=8, steps=[{}], conclusion="failure", labels=["linux"])),
+            (first["Unit Tests"], dict(head_sha=SHA["base"], conclusion="failure", run_id=3,
+                                       steps=[], runner_id=42, run_attempt=2)),
+            (first["CI Gate"], dict(steps=[])),
+            (self.api.native, dict(runner_id=0, started_at="2026-01-01T09:00:00Z", labels=["other"])),
+            (self.api.proof, dict(run_attempt=1, tree_sha=SHA["head"])),
+        ]:
+            for field, value in changes.items():
+                with self.subTest(field=field, value=value), patch.dict(job, {field: value}):
+                    self.assertRaises(ValueError, self.select)
+        self.api.annotations.pop()
+        self.assertRaises(ValueError, self.select)
 
     def test_newer_exact_head_run_with_malformed_identity_blocks_older_green_run(self):
         newer = dict(self.api.run, id=100, run_number=45, path=".github/workflows/other.yml")
