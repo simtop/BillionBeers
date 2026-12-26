@@ -354,7 +354,10 @@ ci-gradle-profile-summary: ## Summarize task work separately from wall time in G
 ci-impact-work: ## Compare impact candidates with measured test work without selecting tests.
 	python3 -I .github/scripts/ci-impact-work.py "$(CI_IMPACT_EVIDENCE_DIR)" --json build/reports/ci-impact-work/report.json
 
-.PHONY: ci-report-test
+.PHONY: ci-reliability ci-report-test
+ci-reliability: ## Summarize first attempts, Apple capacity and cache restores from GitHub Actions.
+	@python3 .github/scripts/ci_reliability.py
+
 ci-report-test: ## Test CI diagnosis, evidence parsing, and incremental comment lifecycle.
 	@$(MAKE) --no-print-directory qa-test qa-validate
 	@$(MAKE) --no-print-directory make-help-test

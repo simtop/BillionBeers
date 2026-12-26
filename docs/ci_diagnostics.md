@@ -192,3 +192,21 @@ delay, from the first confirmed miss until that lane passes in the same run.
 
 [ADR 0020](adr/0020-apple-runner-capacity.md) compares one and two dedicated
 workers and defines when to revisit hosted capacity.
+
+## Local CI reliability report
+
+Run `make ci-reliability` with an authenticated GitHub CLI. It reads completed
+CI runs, jobs, annotations, PR associations and Android Lint logs. It does not
+dispatch jobs. The default window begins with the first master push after ADR
+0020. To compare PR cache behavior after a change, use a UTC start time such as
+`python3 .github/scripts/ci_reliability.py --since 2026-12-26T18:30:53Z`.
+The first 20 Mac requests stay anchored to the rollout across all CI events.
+Pending runs can change the provisional result. Escalation is manual.
+
+Each PR push counts once for first-attempt gate reliability. Gate timings use
+the earliest green first attempt per distinct PR that passed all five main
+lanes, measured from run creation to gate completion. Desktop packaging is
+optional. Cache rates exclude unknowns, including unavailable logs. Native
+counts applied components and Lint uses the Gradle dependency archive summary.
+Compare restore medians on hits only. Mac wait and execution percentiles use
+assigned first requests only. Confirmed allocation misses appear separately.
