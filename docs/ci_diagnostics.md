@@ -64,8 +64,9 @@ When `BB_KOTLIN_PLUGIN_MIRROR=true`, the build that requested the dependency mat
 - [Root plugin resolution](../settings.gradle.kts) tries Maven Central before Google's mirror.
   Only the Kotlin serialization plugin marker can use that fallback.
   The [convention build](../build-logic/convention/build.gradle.kts) supplies the Compose
-  compiler implementation directly. Host builds apply its unversioned plugin ID. Root plugin
-  repositories exclude the redundant Compose marker so a warm cache cannot mask a new lookup.
+  compiler and KSP implementations directly. Hosts apply the unversioned Compose compiler ID.
+  Room, catalog and screenshot conventions apply KSP by ID. Root plugin repositories exclude
+  both redundant markers so a warm cache cannot mask a new lookup.
 - [Build logic](../build-logic/settings.gradle.kts) tries the mirror before Maven Central
   for the plugin classpath. Its ordinary dependency repositories have a separate declaration.
 

@@ -27,8 +27,6 @@ buildscript {
 plugins {
     id("billionbeers.module.graph")
     id("billionbeers.kmp.verification")
-    alias(libs.plugins.com.google.devtools.ksp) apply false
-
 
     alias(libs.plugins.metro) apply false
     alias(libs.plugins.kotlin.serialization) apply false

@@ -16,12 +16,13 @@ pluginManagement {
             content { excludeModule(serialization, "$serialization.gradle.plugin") }
         }
 
-        // The convention build already supplies the Compose compiler implementation.
+        // The convention build already supplies the Compose compiler and KSP implementations.
         // Keep versioned marker lookups out of root configuration, even on warm runners.
         all {
             content {
-                val compose = "org.jetbrains.kotlin.plugin.compose"
-                excludeModule(compose, "$compose.gradle.plugin")
+                for (id in listOf("org.jetbrains.kotlin.plugin.compose", "com.google.devtools.ksp")) {
+                    excludeModule(id, "$id.gradle.plugin")
+                }
             }
         }
     }
