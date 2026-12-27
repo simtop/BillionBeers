@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.verify.assertFalse
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -55,7 +54,7 @@ class KmpSourceSetBoundaryTest {
           it.isFile && it.extension == "kt" && kmpSourceSet(it.relativeTo(root).path) != null
         }
         .toList()
-    val scopedFiles = Konsist.scopeFromProject().files.map { it.path }.toSet()
+    val scopedFiles = projectScope.files.map { it.path }.toSet()
 
     if (sourceFiles.isNotEmpty()) {
       assertTrue(
@@ -89,8 +88,7 @@ class KmpSourceSetBoundaryTest {
 
   @Test
   fun `common source sets contain no platform-only imports`() {
-    Konsist.scopeFromProject()
-      .files
+    projectScope.files
       .filter { kmpSourceSet(it.path) == "commonMain" }
       .assertFalse { file -> file.hasImport { import -> isForbiddenCommonImport(import.name) } }
   }

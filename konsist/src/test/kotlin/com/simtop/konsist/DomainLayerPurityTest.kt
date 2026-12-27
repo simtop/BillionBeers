@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.verify.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -15,7 +14,7 @@ class DomainLayerPurityTest {
   @Test
   fun `beer-domain domain layer has no android imports`() {
     val domainFiles =
-      Konsist.scopeFromProject().files.filter { it.packagee?.name?.let(::isDomainPackage) == true }
+      projectScope.files.filter { it.packagee?.name?.let(::isDomainPackage) == true }
     assertTrue(domainFiles.isNotEmpty()) {
       "No files were discovered in com.simtop.billionbeers.domain; this boundary would pass vacuously"
     }

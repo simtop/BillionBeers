@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.ext.list.withNameEndingWith
 import com.lemonappdev.konsist.api.verify.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,7 +22,7 @@ class OneShotEventBoundaryTest {
 
   @Test
   fun `ViewModels do not use MutableSharedFlow for events`() {
-    val viewModels = Konsist.scopeFromProject().classes().withNameEndingWith("ViewModel")
+    val viewModels = projectScope.classes().withNameEndingWith("ViewModel")
     assertTrue(viewModels.isNotEmpty()) {
       "No ViewModel classes were discovered; this boundary would pass vacuously"
     }

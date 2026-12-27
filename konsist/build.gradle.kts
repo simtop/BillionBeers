@@ -8,7 +8,7 @@ plugins { id("billionbeers.jvm.library") }
 // convention now, so the rules themselves are the only dependency left to declare.
 dependencies { testImplementation(libs.konsist) }
 
-// The rules read the rest of the repo off the filesystem - Konsist.scopeFromProject() for the
+// The rules read the rest of the repo off the filesystem - Konsist.scopeFromFiles() for the
 // import-based ones, and plain File reads for the ones that parse build.gradle.kts. None of that is
 // visible to Gradle, so with only its own sources as inputs this task went UP-TO-DATE while the
 // code it guards changed underneath it. Measured: adding a file to :feature:beerslist importing
@@ -45,6 +45,26 @@ val fileNamesUnderRules = filesUnderRules.map {
   it.relativeTo(rootProject.projectDir).invariantSeparatorsPath
 }
 
+// Orphan detection also observes non-Kotlin files (including manifests and assets).
+// Only their paths matter. Keep binary contents out of the test input snapshot.
+val sourceTreePaths =
+  rootProject.layout.projectDirectory.asFileTree
+    .matching {
+      include("**/src/**", "**/build.gradle")
+      exclude(
+        "**/build/**",
+        "**/bin/**",
+        "**/.git/**",
+        "**/.gradle/**",
+        "**/gradle-user-home/**",
+        "**/.claude/**",
+        "**/.DS_Store",
+      )
+    }
+    .files
+    .map { it.relativeTo(rootProject.projectDir).invariantSeparatorsPath }
+    .sorted()
+
 // useJUnitPlatform() is not repeated here - billionbeers.jvm.library sets it for this tier.
 tasks.withType<Test>().configureEach {
   // Gradle forks test workers with a 512 MB heap by default, and org.gradle.jvmargs does not
@@ -66,6 +86,7 @@ tasks.withType<Test>().configureEach {
     .files(filesUnderRules)
     .withPropertyName("filesUnderArchitectureRules")
     .withPathSensitivity(PathSensitivity.RELATIVE)
+  inputs.property("sourceTreePaths", sourceTreePaths)
   inputs.property("architectureRuleFileNames", fileNamesUnderRules)
 }
 

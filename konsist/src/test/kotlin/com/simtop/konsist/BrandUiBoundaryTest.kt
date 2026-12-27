@@ -16,8 +16,7 @@ class BrandUiBoundaryTest {
   @Test
   fun `product controls and visual styles belong to the brand design system`() {
     val root = repoRoot().invariantSeparatorsPath + "/"
-    val files =
-      Konsist.scopeFromProject().files.filter { isProductSource(it.path.removePrefix(root)) }
+    val files = projectScope.files.filter { isProductSource(it.path.removePrefix(root)) }
     for (owner in
       listOf("app/", "feature/", "shared/", "desktop-app/", "ios-shared/", "web-app/")) {
       assertTrue(

@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.ext.list.withNameEndingWith
 import com.lemonappdev.konsist.api.verify.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -19,7 +18,7 @@ class RepositoryBoundaryTest {
 
   @Test
   fun `repository interfaces do not import data-layer types`() {
-    val repositories = Konsist.scopeFromProject().interfaces().withNameEndingWith("Repository")
+    val repositories = projectScope.interfaces().withNameEndingWith("Repository")
     assertTrue(repositories.isNotEmpty()) {
       "No Repository interfaces were discovered; this boundary would pass vacuously"
     }

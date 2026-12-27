@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -57,8 +56,7 @@ class CoroutineHygieneTest {
   }
 
   private fun projectFunctions(): List<KoFunctionDeclaration> =
-    Konsist.scopeFromProject()
-      .files
+    projectScope.files
       .filterNot { file ->
         val pathSegments = file.path.split('/')
         pathSegments.any { segment -> segment == "test" || segment.endsWith("Test") } ||

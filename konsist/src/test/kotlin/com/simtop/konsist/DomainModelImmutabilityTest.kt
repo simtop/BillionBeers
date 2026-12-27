@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -49,8 +48,7 @@ class DomainModelImmutabilityTest {
 
   private fun domainClasses(): List<KoClassDeclaration> {
     val classes =
-      Konsist.scopeFromProject()
-        .files
+      projectScope.files
         .filter { it.packagee?.name?.let(::isDomainPackage) == true }
         .flatMap { it.classes(includeNested = true) }
     assertTrue(classes.isNotEmpty()) {
