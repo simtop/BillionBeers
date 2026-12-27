@@ -813,15 +813,21 @@ play-listing-reset: ## Restore a device after `make play-listing-capture`.
 
 ##@ Scaffolding
 .PHONY: new-feature-module-test
-new-feature-module-test: ## Test paired Android/shared feature scaffolding in isolated fixtures.
+new-feature-module-test: new-dev-app-test ## Test feature and dev-app scaffolding in isolated fixtures.
 	python3 -I scripts/test_new_feature_module.py
 
 new-feature-module: ## Scaffold feature/<NAME> and shared/<NAME>. Usage: make new-feature-module NAME=favorites [PASCAL=Favorites]
 	@bash scripts/new-feature-module.sh "$(NAME)" "$(PASCAL)"
 
-new-dev-app: ## Scaffold a standalone app-dev-<FEATURE> module. Usage: make new-dev-app FEATURE=beerdetail [PASCAL=BeerDetail] [GRADLE_PATH=:feature:beerdetail]
-	@chmod +x scripts/new-dev-app.sh
-	@./scripts/new-dev-app.sh "$(FEATURE)" "$(PASCAL)" "$(GRADLE_PATH)"
+.PHONY: new-dev-app-test
+new-dev-app-test: ## Verify dev-app generation and rejection paths in isolated fixtures.
+	@python3 -I scripts/test_new_dev_app.py
+
+new-dev-app: export DEV_FEATURE := $(value FEATURE)
+new-dev-app: export DEV_PASCAL := $(value PASCAL)
+new-dev-app: export DEV_PATH := $(value GRADLE_PATH)
+new-dev-app: ## Generate a regular feature host. Usage: make new-dev-app FEATURE=favorites [PASCAL=Favorites] [GRADLE_PATH=:feature:favorites]
+	@bash scripts/new-dev-app.sh "$$DEV_FEATURE" "$$DEV_PASCAL" "$$DEV_PATH"
 
 ##@ Optional local tools
 install-profiler: ## Install gradle-profiler via Homebrew.
