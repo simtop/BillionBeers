@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.verify.assertFalse
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,7 +31,7 @@ class DynamicFeatureResourceBoundaryTest {
   fun `dynamic-feature code references resources through presentation-utils, not its own R`() {
     dynamicFeatureModules().forEach { feature ->
       val files =
-        Konsist.scopeFromProject().files.filter {
+        projectScope.files.filter {
           it.packagee?.name?.startsWith(feature.namespace) == true
         }
 

@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.verify.assertFalse
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -28,7 +27,7 @@ class FeatureModuleBoundaryTest {
     }
 
     val featurePackages = featureModules.map { it.namespace }.toSet()
-    val files = Konsist.scopeFromProject().files
+    val files = projectScope.files
 
     featureModules.forEach { feature ->
       val otherPackages = featurePackages - feature.namespace
@@ -99,8 +98,7 @@ class FeatureModuleBoundaryTest {
    */
   @Test
   fun `feature-beerslist does not depend on feature-beerdetail`() {
-    Konsist.scopeFromProject()
-      .files
+    projectScope.files
       .filter { it.packagee?.name?.startsWith("com.simtop.feature.beerslist") == true }
       .assertFalse { file ->
         file.hasImport { import -> import.name.startsWith("com.simtop.feature.beerdetail") }
@@ -109,8 +107,7 @@ class FeatureModuleBoundaryTest {
 
   @Test
   fun `feature-beerdetail does not depend on feature-beerslist`() {
-    Konsist.scopeFromProject()
-      .files
+    projectScope.files
       .filter { it.packagee?.name?.startsWith("com.simtop.feature.beerdetail") == true }
       .assertFalse { file ->
         file.hasImport { import -> import.name.startsWith("com.simtop.feature.beerslist") }

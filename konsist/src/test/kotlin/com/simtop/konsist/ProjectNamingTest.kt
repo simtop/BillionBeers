@@ -1,6 +1,5 @@
 package com.simtop.konsist
 
-import com.lemonappdev.konsist.api.Konsist
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -25,7 +24,7 @@ class ProjectNamingTest {
   @Test
   fun `Kotlin packages use lowercase letters and digits`() {
     val packages =
-      Konsist.scopeFromProject().files.mapNotNull { file ->
+      projectScope.files.mapNotNull { file ->
         file.packagee?.name?.let { file.path to it }
       }
     assertTrue(packages.isNotEmpty(), "Expected Kotlin source files with package declarations")

@@ -1,5 +1,6 @@
 package com.simtop.konsist
 
+import com.lemonappdev.konsist.api.Konsist
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertTrue
 
@@ -92,3 +93,15 @@ internal fun assertConventionPluginsExist(pluginIds: Collection<String>, root: F
     }
   }
 }
+
+// Use the same exclusions as build-script rules before parsing. The library's project
+// scanner includes stale Gradle accessors under IDE bin/ directories.
+internal fun projectKotlinPaths(root: File): List<String> =
+  root
+    .walkProjectTree()
+    .filter { it.isFile && it.extension == "kt" }
+    .map { it.relativeTo(root).invariantSeparatorsPath }
+    .filter { "src" in it.split('/') }
+    .toList()
+
+internal val projectScope by lazy { Konsist.scopeFromFiles(projectKotlinPaths(repoRoot())) }
