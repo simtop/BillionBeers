@@ -28,15 +28,31 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.shared.app.detailStrings
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 class DesktopDetailAccessibilityTest {
+  private val originalLocale = Locale.getDefault()
+
+  @Before
+  fun useEnglishLabels() {
+    Locale.setDefault(Locale.ENGLISH)
+  }
+
+  @After
+  fun restoreLocale() {
+    Locale.setDefault(originalLocale)
+  }
+
   @Test
   fun controlsRemainVisibleOverWhiteImagesAndTwoLineTitleHasRoom() =
     runSkikoComposeUiTest(size = Size(390f, 844f)) {
@@ -44,7 +60,7 @@ class DesktopDetailAccessibilityTest {
       setContent {
         SharedBeerDetailContent(
           beer = Beer.empty.copy(name = name),
-          strings = desktopStrings.detailStrings,
+          strings = detailStrings(desktopHost.formatMetric),
           onBackClick = {},
           onToggleAvailability = {},
           onToggleFavorite = {},
@@ -86,7 +102,7 @@ class DesktopDetailAccessibilityTest {
     setContent {
       SharedBeerDetailContent(
         beer = beer,
-        strings = desktopStrings.detailStrings,
+        strings = detailStrings(desktopHost.formatMetric),
         onBackClick = { backClicks++ },
         onToggleAvailability = {},
         onToggleFavorite = { beer = beer.copy(isFavorite = !beer.isFavorite) },

@@ -23,7 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
-class DetailLoadRecoveryTest {
+class DetailLoadRecoveryTest : CatalogLocaleTest() {
   @Test
   fun openDetailReflectsFavoriteChangesFromAnotherTabWithoutReloading() =
     runSkikoComposeUiTest(size = Size(390f, 844f), density = Density(1f)) {
@@ -63,7 +63,7 @@ class DetailLoadRecoveryTest {
       onNodeWithText("Open Audit beer").performClick()
       onNodeWithText("Detail load failed").assertIsDisplayed()
 
-      onNodeWithText("Go back").performClick()
+      onNodeWithText("Back").performClick()
 
       onNodeWithText("Open Audit beer").assertIsDisplayed()
       runOnIdle { assertEquals(1, fixture.reads) }
@@ -73,12 +73,6 @@ class DetailLoadRecoveryTest {
     val pagerFactory = FakeBeersPagerFactory(fixture.backing)
     val presets = FakeSavedFilterPresetsRepository()
     val dispatcher = DefaultCoroutineDispatcherProvider()
-    val base = savedFilterStrings("Rename", "Delete")
-    val strings =
-      base.copy(
-        chrome = base.chrome.copy(back = "Go back"),
-        detailStrings = base.detailStrings.copy(back = "Go back"),
-      )
     setContent {
       SharedAppShell(
         repository = fixture.repository,
@@ -86,7 +80,6 @@ class DetailLoadRecoveryTest {
         savedFilterPresetsRepository = presets,
         pagerFactory = pagerFactory,
         coroutineDispatcher = dispatcher,
-        strings = strings,
         host =
           SharedAppHost(
             beerRow = { beer, click ->

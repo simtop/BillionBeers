@@ -4,6 +4,12 @@
 <dict>
   <key>CADisableMinimumFrameDurationOnPhone</key>
   <true/>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>es</string>
+    <string>fr</string>
+  </array>
   <key>CFBundleDisplayName</key>
   <string>BillionBeers</string>
   <key>CFBundleExecutable</key>

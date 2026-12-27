@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalTestApi::class)
-class SavedFiltersHostFailureTest {
+class SavedFiltersHostFailureTest : CatalogLocaleTest() {
   @Test
   fun detailTitleStyleProviderUsesBrandedThemeTypography() = runSkikoComposeUiTest {
     val fixture = Fixture(presetCount = 0)
@@ -65,7 +65,6 @@ class SavedFiltersHostFailureTest {
         savedFilterPresetsRepository = fixture.savedFilterPresetsRepository,
         pagerFactory = FakeBeersPagerFactory(fixture.backingRepository),
         coroutineDispatcher = DefaultCoroutineDispatcherProvider(),
-        strings = savedFilterStrings("Rename", "Delete"),
         host =
           SharedAppHost(
             beerRow = { _, _ -> },
@@ -107,10 +106,11 @@ class SavedFiltersHostFailureTest {
     showShell(fixture, PortableRoute.BeersList)
 
     onNode(hasSetTextAction()).performTextReplacement("New saved filter")
-    onNodeWithText("Save filter").performClick()
+    onNodeWithText("Save").performClick()
 
     onNodeWithTag(HOST_MESSAGE_TAG).assertIsDisplayed()
-    onNodeWithText("Ten filters already saved").assertIsDisplayed()
+    onNodeWithText("You can save up to 10 filters. Delete one before saving another.")
+      .assertIsDisplayed()
     onNode(hasText("New saved filter")).assertIsDisplayed()
     runOnIdle {
       assertEquals(SavedFilterPreset.MAX_COUNT, fixture.presets.value.size)
@@ -119,7 +119,7 @@ class SavedFiltersHostFailureTest {
       fixture.presets.value = fixture.presets.value.dropLast(1)
     }
 
-    onNodeWithText("Save filter").performClick()
+    onNodeWithText("Save").performClick()
 
     runOnIdle {
       assertEquals(SavedFilterPreset.MAX_COUNT, fixture.presets.value.size)
@@ -144,7 +144,7 @@ class SavedFiltersHostFailureTest {
 
       onNodeWithTag("beer-${beer.id}").performClick()
       onNode(hasSetTextAction()).performTextReplacement("Catalog filter")
-      onNodeWithText("Save filter").performClick()
+      onNodeWithText("Save").performClick()
 
       runOnIdle {
         assertEquals(1, fixture.savedFilterPresetsRepository.savedPresetWrites)
@@ -157,14 +157,7 @@ class SavedFiltersHostFailureTest {
   fun selectingSavedFilterShowsResultsAndBackRestoresPresetList() = runSkikoComposeUiTest {
     val fixture = Fixture(presetCount = 1)
     val preset = fixture.presets.value.single()
-    val strings =
-      savedFilterStrings("Rename", "Delete").let {
-        it.copy(
-          chrome = it.chrome.copy(back = "Back"),
-          browseStrings = it.browseStrings.copy(back = "Back"),
-        )
-      }
-    showShell(fixture, PortableRoute.SavedFilterPresets, strings)
+    showShell(fixture, PortableRoute.SavedFilterPresets)
 
     onNodeWithText(preset.name).assertIsDisplayed().performClick()
     onNodeWithText("Back").assertIsDisplayed().performClick()
@@ -183,7 +176,7 @@ class SavedFiltersHostFailureTest {
     action(preset, "Rename").performClick()
 
     onNodeWithTag(HOST_MESSAGE_TAG).assertIsDisplayed()
-    onNodeWithText("Could not update saved filters").assertIsDisplayed()
+    onNodeWithText("This saved filter could not be changed. Try again.").assertIsDisplayed()
     action(preset, "Recovered name").assertIsDisplayed()
     runOnIdle {
       assertEquals(preset, fixture.presets.value.single())
@@ -198,21 +191,20 @@ class SavedFiltersHostFailureTest {
     fixture.savedFilterPresetsRepository.mutationFails = true
     onNodeWithTag("saved-filter-${renamed.id}").performTouchInput { swipeLeft() }
     action(renamed, "Delete").performClick()
-    onNodeWithText("Could not update saved filters").assertIsDisplayed()
+    onNodeWithText("This saved filter could not be changed. Try again.").assertIsDisplayed()
     runOnIdle {
       assertEquals(listOf(renamed), fixture.presets.value)
       fixture.savedFilterPresetsRepository.mutationFails = false
     }
 
     action(renamed, "Delete").performClick()
-    onNodeWithText("No saved filters").assertIsDisplayed()
+    onNodeWithText("No saved filters yet").assertIsDisplayed()
     runOnIdle { assertEquals(emptyList(), fixture.presets.value) }
   }
 
   private fun androidx.compose.ui.test.ComposeUiTest.showShell(
     fixture: Fixture,
     initialRoute: PortableRoute,
-    strings: SharedAppStrings = savedFilterStrings("Rename", "Delete"),
     beerRow: @Composable (Beer, () -> Unit) -> Unit = { _, _ -> },
   ) {
     setContent {
@@ -222,7 +214,6 @@ class SavedFiltersHostFailureTest {
         savedFilterPresetsRepository = fixture.savedFilterPresetsRepository,
         pagerFactory = FakeBeersPagerFactory(fixture.backingRepository),
         coroutineDispatcher = DefaultCoroutineDispatcherProvider(),
-        strings = strings,
         host =
           SharedAppHost(
             beerRow = beerRow,

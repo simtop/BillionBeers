@@ -25,7 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 @OptIn(ExperimentalTestApi::class)
-class SharedOnboardingNavigationTest {
+class SharedOnboardingNavigationTest : CatalogLocaleTest() {
   @Test
   fun welcomeLeadsToCatalogAndTheFavoriteHintIsConsumedOnceAcrossDetailEntries() =
     runSkikoComposeUiTest(size = Size(390f, 844f)) {
@@ -60,7 +60,6 @@ class SharedOnboardingNavigationTest {
             savedFilterPresetsRepository = presets,
             pagerFactory = pagers,
             coroutineDispatcher = dispatchers,
-            strings = savedFilterStrings("Rename", "Delete"),
             host =
               SharedAppHost(
                 beerRow = { beer, click ->

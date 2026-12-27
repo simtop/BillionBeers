@@ -29,20 +29,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import coil3.compose.AsyncImage
 import com.simtop.billionbeers.domain.models.Beer
-import com.simtop.billionbeers.shared.app.SharedAppChromeStrings
-import com.simtop.billionbeers.shared.app.SharedAppFavoritesStrings
 import com.simtop.billionbeers.shared.app.SharedAppHost
-import com.simtop.billionbeers.shared.app.SharedAppListStrings
-import com.simtop.billionbeers.shared.app.SharedAppSavedFilterActionStrings
-import com.simtop.billionbeers.shared.app.SharedAppSavedFiltersStrings
-import com.simtop.billionbeers.shared.app.SharedAppSearchStrings
 import com.simtop.billionbeers.shared.app.SharedAppShell
-import com.simtop.billionbeers.shared.app.SharedAppStrings
-import com.simtop.billionbeers.shared.app.formatCount
-import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
-import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
+import com.simtop.billionbeers.shared.app.beerImageDescription
+import com.simtop.billionbeers.shared.app.catalogRowLabels
+import com.simtop.billionbeers.shared.app.loadErrorText
+import com.simtop.billionbeers.shared.app.missingImageText
+import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.beerdetail.MAX_BEER_METRIC_FRACTION_DIGITS
-import com.simtop.billionbeers.shared.beerdetail.formatServingTemperatureRange
 import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
@@ -80,7 +74,6 @@ fun DesktopShell(runtime: DesktopDataRuntime, onboardingFile: File) {
       savedFilterPresetsRepository = runtime.savedFilterPresetsRepository,
       pagerFactory = pagerFactory,
       coroutineDispatcher = coroutineDispatcher,
-      strings = desktopStrings,
       host = desktopHost.copy(onboarding = onboarding),
     )
   }
@@ -88,6 +81,7 @@ fun DesktopShell(runtime: DesktopDataRuntime, onboardingFile: File) {
 
 internal val desktopHost =
   SharedAppHost(
+    formatMetric = ::formatDesktopMetric,
     beerRow = { beer, onClick -> DesktopBeerRow(beer, onClick) },
     errorContent = { state, retry -> DesktopError(state, retry) },
     backIcon = { contentDescription ->
@@ -110,7 +104,7 @@ internal val desktopHost =
     },
     imageContent = { imageUrl, contentDescription, modifier ->
       if (imageUrl.isNullOrBlank()) {
-        Box(modifier, contentAlignment = Alignment.Center) { BrandText("No image") }
+        Box(modifier, contentAlignment = Alignment.Center) { BrandText(missingImageText()) }
       } else {
         AsyncImage(
           model = imageUrl,
@@ -123,106 +117,13 @@ internal val desktopHost =
     detailAnimationsDisabled = false,
   )
 
-internal val desktopStrings =
-  SharedAppStrings(
-    chrome =
-      SharedAppChromeStrings(
-        appTitle = "Billion Beers",
-        back = "Back",
-        list = "Catalog",
-        favorites = "Favorites",
-        search = "Search",
-        browse = "Browse",
-        savedFilters = "Saved filters",
-        error = "Unable to load beers",
-      ),
-    list =
-      SharedAppListStrings(
-        loadMoreFailed = "More beers could not be loaded",
-        retry = "Retry",
-        endOfList = { count -> "End of list · ${formatCount(count, "beer", "beers")}" },
-      ),
-    favorites =
-      SharedAppFavoritesStrings(empty = "No favorite beers yet", error = "Unable to load beers"),
-    search =
-      SharedAppSearchStrings(
-        hint = "Search beers",
-        styleFilter = "Styles",
-        allStyles = "All styles",
-        clearStyle = "Clear style",
-        clearFilters = "Clear filters",
-        prompt = "Type at least two characters to search",
-        noResults = { term -> "No beers found for \"$term\"" },
-        resultCount = { count -> formatCount(count, "result", "results") },
-        loadMoreFailed = "More beers could not be loaded",
-        retry = "Retry",
-        endOfList = { count -> "End of results · ${formatCount(count, "beer", "beers")}" },
-      ),
-    savedFilters =
-      SharedAppSavedFiltersStrings(
-        empty = "No saved filters yet",
-        loadFailed = "Could not load saved filters. Retrying.",
-        name = "Filter name",
-        rename = "Rename",
-        delete = "Delete",
-      ),
-    savedFilterActions =
-      SharedAppSavedFilterActionStrings(
-        saveFilter = "Save",
-        filterPresetLimitReached =
-          "You can save up to 10 filters. Delete one before saving another.",
-        saveFilterFailed = "The filter could not be saved.",
-        mutateFilterFailed = "This saved filter could not be changed. Try again.",
-      ),
-    browseStrings =
-      BrowseStrings(
-        back = "Back",
-        title = "Browse",
-        stylesTab = "Styles",
-        breweriesTab = "Breweries",
-        emptyState = "Nothing to browse",
-        noBeers = "No beers found",
-        retry = "Retry",
-        loadMoreFailed = "More beers could not be loaded",
-        breweryFounded = { country, year -> "$country · founded $year" },
-        beersCount = { count -> formatCount(count, "beer", "beers") },
-        endOfList = { count -> "End of list · ${formatCount(count, "beer", "beers")}" },
-      ),
-    detailStrings =
-      BeerDetailStrings(
-        back = "Back",
-        imageDescription = { name -> "$name image" },
-        addToFavorites = "Add to favorites",
-        removeFromFavorites = "Remove from favorites",
-        available = "Available",
-        outOfStock = "Out of stock",
-        markAsEmpty = "Mark as empty",
-        refillBarrels = "Refill barrels",
-        styleAndBrewery = { style, brewery -> "$style · $brewery" },
-        description = "Description",
-        foodPairing = "Food pairing",
-        abv = "ABV",
-        ibu = "IBU",
-        details = "Details",
-        srm = "SRM",
-        released = "Released",
-        servingTemperature = "Serving temperature",
-        servingTemperatureValue = { minTemperature, maxTemperature ->
-          formatServingTemperatureRange(minTemperature, maxTemperature)
-        },
-        metricValue = { value ->
-          NumberFormat.getNumberInstance()
-            .apply {
-              minimumFractionDigits = 0
-              maximumFractionDigits = MAX_BEER_METRIC_FRACTION_DIGITS
-            }
-            .format(value)
-        },
-        fermentation = "Fermentation",
-        ingredients = "Ingredients",
-        recommendedGlasses = "Recommended glasses",
-      ),
-  )
+private fun formatDesktopMetric(value: Double): String =
+  NumberFormat.getNumberInstance()
+    .apply {
+      minimumFractionDigits = 0
+      maximumFractionDigits = MAX_BEER_METRIC_FRACTION_DIGITS
+    }
+    .format(value)
 
 @Composable
 private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
@@ -240,12 +141,12 @@ private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
           modifier = Modifier.width(72.dp).height(96.dp),
           contentAlignment = Alignment.Center,
         ) {
-          BrandText("No image", style = BillionBeersTheme.typography.labelSmall)
+          BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
         }
       } else {
         AsyncImage(
           model = beer.imageUrl,
-          contentDescription = "${beer.name} image",
+          contentDescription = beerImageDescription(beer.name),
           contentScale = ContentScale.Crop,
           modifier = Modifier.width(72.dp).height(96.dp),
         )
@@ -266,13 +167,19 @@ private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
             color = BillionBeersTheme.colorScheme.onSurfaceVariant,
           )
         }
+        val labels =
+          catalogRowLabels(
+            formatDesktopMetric(beer.abv),
+            formatDesktopMetric(beer.ibu),
+            beer.availability,
+          )
         BrandText(
-          "ABV ${beer.abv}% · IBU ${beer.ibu}",
+          "${labels.abv} · ${labels.ibu}",
           style = BillionBeersTheme.typography.labelMedium,
           color = BillionBeersTheme.colorScheme.onSurfaceVariant,
         )
         BrandAvailabilityBadge(
-          text = if (beer.availability) "Available" else "Out of stock",
+          text = labels.availability,
           available = beer.availability,
         )
       }
@@ -287,8 +194,8 @@ private fun DesktopError(state: CommonUiState.Error, retry: () -> Unit) {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      BrandText(state.message ?: "Unable to load beers")
-      BrandButton(onClick = retry) { BrandText("Retry") }
+      BrandText(state.message ?: loadErrorText())
+      BrandButton(onClick = retry) { BrandText(retryText()) }
     }
   }
 }

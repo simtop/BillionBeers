@@ -37,13 +37,14 @@ import com.simtop.core.core.Either
 import com.simtop.navigation.contract.BrowseCategory
 import com.simtop.navigation.contract.PortableRoute
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 @OptIn(ExperimentalTestApi::class)
-class FilterPresetFormLayoutTest {
+class FilterPresetFormLayoutTest : CatalogLocaleTest() {
   @Test fun catalogFormKeepsItsNameUsableAtDoubleTextSize() = checkForm("catalog")
 
   @Test fun searchFormKeepsItsNameUsableAndSavesTheActiveQuery() = checkForm("search")
@@ -71,24 +72,13 @@ class FilterPresetFormLayoutTest {
       backing.beerStyles = Either.Right(listOf(BeerStyle("ipa-style", "IPA")))
       val repository = SavingRepository(backing, FakeSavedFilterPresetsRepository())
       val pagers = FakeBeersPagerFactory(backing)
-      val baseStrings = savedFilterStrings("Rename", "Delete")
-      val strings =
-        baseStrings.copy(
-          savedFilters =
-            baseStrings.savedFilters.copy(name = if (french) "Nom du filtre" else "Filter name"),
-          savedFilterActions =
-            baseStrings.savedFilterActions.copy(
-              saveFilter = if (french) "Enregistrer le filtre" else "Save"
-            ),
-          search = baseStrings.search.copy(hint = "Search beers", clearFilters = "Clear filters"),
-          chrome =
-            baseStrings.chrome.copy(
-              list = "Catalog",
-              favorites = "Favorites",
-              browse = "Browse",
-              back = "Back",
-            ),
-        )
+      val (nameLabel, saveLabel, failure) =
+        if (french) {
+          Locale.setDefault(Locale.FRENCH)
+          Triple("Nom du filtre", "Enregistrer", "Impossible d'enregistrer le filtre.")
+        } else {
+          Triple("Filter name", "Save", "The filter could not be saved.")
+        }
       val route =
         when (screen) {
           "search",
@@ -104,7 +94,6 @@ class FilterPresetFormLayoutTest {
             savedFilterPresetsRepository = repository,
             pagerFactory = pagers,
             coroutineDispatcher = DefaultCoroutineDispatcherProvider(),
-            strings = strings,
             initialRoute = route,
             host =
               SharedAppHost(
@@ -118,20 +107,23 @@ class FilterPresetFormLayoutTest {
         }
       }
       if (screen == "style") {
-        onNodeWithText(strings.search.clearFilters).assertDoesNotExist()
+        onNodeWithText("Clear filters").assertDoesNotExist()
         onNodeWithTag("style_filter").performClick()
         onNodeWithText("IPA").performClick()
         waitUntil(timeoutMillis = 5_000) {
           pagers.createdQueries.lastOrNull()?.styleId == "ipa-style"
         }
-        onNodeWithText(strings.search.clearFilters).assertIsDisplayed()
+        onNodeWithText("Clear filters").assertIsDisplayed()
       }
       if (screen == "search") {
-        val inactiveName = onNode(hasSetTextAction() and hasText(strings.savedFilters.name))
+        val inactiveName = onNode(hasSetTextAction() and hasText(nameLabel))
         inactiveName.performTextReplacement("Inactive query")
-        onNodeWithText(strings.savedFilterActions.saveFilter).assertIsNotEnabled()
+        onNodeWithText(saveLabel).assertIsNotEnabled()
         inactiveName.performTextReplacement("")
-        onNode(hasSetTextAction() and hasText(strings.search.hint)).performTextReplacement("ipa")
+        onNode(
+            hasSetTextAction() and hasText(if (french) "Rechercher des bières" else "Search beers")
+          )
+          .performTextReplacement("ipa")
         waitUntil(timeoutMillis = 5_000) { pagers.createdQueries.lastOrNull()?.search == "ipa" }
       }
       System.getenv("FILTER_FORM_QA_DIR")?.let { directory ->
@@ -139,9 +131,9 @@ class FilterPresetFormLayoutTest {
         file.parentFile.mkdirs()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
       }
-      val editor = onNode(hasSetTextAction() and hasText(strings.savedFilters.name))
+      val editor = onNode(hasSetTextAction() and hasText(nameLabel))
       editor.assertIsDisplayed().assertWidthIsAtLeast(240.dp)
-      val save = onNodeWithText(strings.savedFilterActions.saveFilter)
+      val save = onNodeWithText(saveLabel)
       save.assertIsDisplayed().assertIsNotEnabled()
       editor.performTextReplacement("  ")
       save.assertIsNotEnabled()
@@ -159,7 +151,7 @@ class FilterPresetFormLayoutTest {
         "IPA françaises",
         editor.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
       )
-      onNodeWithText(strings.savedFilterActions.saveFilterFailed).assertIsDisplayed()
+      onNodeWithText(failure).assertIsDisplayed()
       val feedbackBounds = onNodeWithTag("shell_message").fetchSemanticsNode().boundsInRoot
       assertFalse(
         save.fetchSemanticsNode().boundsInRoot.overlaps(feedbackBounds),
