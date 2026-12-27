@@ -4,13 +4,17 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
@@ -42,6 +46,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WIDGET_IMAGE_SIZE_DP = 44
+private const val MAX_ILLUSTRATED_FONT_SCALE = 1.5f
 private const val WIDGET_IMAGE_TIMEOUT_MS = 1_500L
 
 internal data class FavoritesWidgetDisplayItem(
@@ -51,8 +56,21 @@ internal data class FavoritesWidgetDisplayItem(
   val availabilityLabel: String,
 )
 
+private val compactWidth = 180.dp
+private val illustratedWidth = 252.dp
+private val rowHeights = listOf(110.dp, 174.dp, 238.dp)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class FavoritesWidget : GlanceAppWidget() {
+  override val sizeMode =
+    SizeMode.Responsive(
+      rowHeights
+        .flatMap { height ->
+          listOf(DpSize(compactWidth, height), DpSize(illustratedWidth, height))
+        }
+        .toSet()
+    )
+
   override suspend fun provideGlance(context: Context, id: GlanceId): Nothing = coroutineScope {
     val imageLoader = SingletonImageLoader.get(context)
     val imageSizePx = (WIDGET_IMAGE_SIZE_DP * context.resources.displayMetrics.density).roundToInt()
@@ -104,38 +122,48 @@ internal fun FavoritesWidgetContent(
   title: String,
   emptyMessage: String,
 ) {
+  val size = LocalSize.current
+  val fontScale = LocalContext.current.resources.configuration.fontScale.coerceAtLeast(1f)
+  val illustrated = size.width >= illustratedWidth && fontScale <= MAX_ILLUSTRATED_FONT_SCALE
+  val rows = rowHeights.count { it * fontScale <= size.height }.coerceAtLeast(1)
   BrandWidgetContainer {
     Row(
-      modifier = GlanceModifier.fillMaxWidth().clickable(actionRunCallback<OpenFavoritesAction>()),
+      modifier =
+        GlanceModifier.fillMaxWidth()
+          .clickable(actionRunCallback<OpenFavoritesAction>())
+          .padding(vertical = 3.dp),
       verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
       BrandWidgetText(text = title, role = BrandWidgetTextRole.Title)
     }
-    Spacer(GlanceModifier.height(8.dp))
+    Spacer(GlanceModifier.height(4.dp))
     if (favorites.isEmpty()) {
       BrandWidgetText(
-        modifier = GlanceModifier.clickable(actionRunCallback<OpenFavoritesAction>()),
+        modifier =
+          GlanceModifier.fillMaxWidth().clickable(actionRunCallback<OpenFavoritesAction>()),
         text = emptyMessage,
         role = BrandWidgetTextRole.Body,
       )
     } else {
-      favorites.forEach { favorite ->
+      favorites.take(rows).forEach { favorite ->
         Row(
           modifier =
             GlanceModifier.fillMaxWidth()
-              .padding(vertical = 6.dp)
               .clickable(
                 actionRunCallback<OpenFavoriteBeerAction>(
                   actionParametersOf(OpenFavoriteBeerAction.BEER_ID to favorite.item.id)
                 )
-              ),
+              )
+              .padding(vertical = 4.dp),
           verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
-          BrandWidgetImage(
-            provider = favorite.imageProvider,
-            contentDescription = favorite.imageDescription,
-          )
-          Spacer(GlanceModifier.size(10.dp))
+          if (illustrated) {
+            BrandWidgetImage(
+              provider = favorite.imageProvider,
+              contentDescription = favorite.imageDescription,
+            )
+            Spacer(GlanceModifier.size(10.dp))
+          }
           Column {
             BrandWidgetText(text = favorite.item.name, role = BrandWidgetTextRole.BeerTitle)
             BrandWidgetAvailabilityBadge(

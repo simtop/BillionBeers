@@ -9,6 +9,7 @@ import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
@@ -82,6 +83,56 @@ class FavoritesWidgetBrandTest {
       }
     }
   }
+
+  @Test
+  fun compactWidgetPrioritizesFirstBeerAndKeepsEmptyMessage() = runBlocking {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val longName = "A very long beer name that must leave the availability visible"
+    val items =
+      listOf(longName, "Second", "Third").map { name ->
+        FavoritesWidgetDisplayItem(
+          FavoritesWidgetItem(name, name, "", true),
+          ImageProvider(R.drawable.blue_image),
+          "Beer",
+          "Available",
+        )
+      }
+    suspend fun render(width: Int, height: Int, favorites: List<FavoritesWidgetDisplayItem>): View {
+      val result =
+        GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) {
+          FavoritesWidgetContent(favorites, "Favorites", "No favorites")
+        }
+      lateinit var view: View
+      instrumentation.runOnMainSync { view = result.remoteViews.apply(context, null) }
+      return view
+    }
+
+    val compact = render(180, 110, items)
+    val texts = textViews(compact)
+    assertEquals(listOf("Favorites", longName, "Available"), texts.map { it.text.toString() })
+    assertEquals(1, texts[1].maxLines)
+    assertEquals(0, beerImages(compact))
+    val expanded = render(320, 238, items)
+    assertEquals(3, beerImages(expanded))
+    assertEquals(
+      listOf(longName, "Second", "Third"),
+      textViews(expanded)
+        .map { it.text.toString() }
+        .filter { it in items.map { item -> item.item.name } },
+    )
+    assertEquals(
+      listOf("Favorites", "No favorites"),
+      textViews(render(180, 110, emptyList())).map { it.text.toString() },
+    )
+  }
+
+  private fun beerImages(view: View): Int =
+    when (view) {
+      is ImageView -> if (view.contentDescription == "Beer") 1 else 0
+      is ViewGroup -> (0 until view.childCount).sumOf { beerImages(view.getChildAt(it)) }
+      else -> 0
+    }
 
   private fun capture(view: View, context: Context, dark: Boolean) {
     val width = (320 * context.resources.displayMetrics.density).toInt()
