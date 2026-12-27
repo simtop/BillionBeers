@@ -221,6 +221,11 @@ def _validate_app(app: Path) -> None:
         raise VerificationError("Info.plist is not an application bundle")
     if info.get("CFBundleIdentifier") != APP_BUNDLE_IDENTIFIER:
         raise VerificationError("Info.plist has an unexpected bundle identifier")
+    primary = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
+    catalog = app / "Assets.car"
+    if (primary.get("CFBundleIconName") != "AppIcon" or not catalog.is_file()
+            or not catalog.stat().st_size):
+        raise VerificationError("Missing compiled AppIcon or primary icon metadata")
     executable_name = info.get("CFBundleExecutable")
     if (
         not isinstance(executable_name, str)

@@ -22,6 +22,7 @@ class DesktopDistributionVerifierTest(unittest.TestCase):
         (contents / "MacOS").mkdir(parents=True)
         resources = contents / "Resources"
         resources.mkdir()
+        (resources / "BillionBeers.icns").write_bytes(b"icnsfixture")
         (resources / "runtime.dat").write_bytes(b"resource")
         (contents / "MacOS" / "BillionBeers").write_bytes(b"executable")
         (contents / "Info.plist").write_bytes(
@@ -29,6 +30,7 @@ class DesktopDistributionVerifierTest(unittest.TestCase):
                 {
                     "CFBundleExecutable": "BillionBeers",
                     "CFBundleIdentifier": "com.simtop.billionbeers.desktop",
+                    "CFBundleIconFile": "BillionBeers.icns",
                     "CFBundlePackageType": "APPL",
                     "CFBundleShortVersionString": "1.0.0",
                 }
@@ -129,10 +131,18 @@ class DesktopDistributionVerifierTest(unittest.TestCase):
             with self.assertRaisesRegex(VerificationError, "bundle identifier"):
                 verify_distribution(app, require_arm64=False)
 
+    def test_missing_icon_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = self.make_app(Path(directory))
+            (app / "Contents/Resources/BillionBeers.icns").unlink()
+            with self.assertRaisesRegex(VerificationError, "application icon"):
+                verify_distribution(app, require_arm64=False)
+
     def test_empty_resources_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             app = self.make_app(Path(directory))
             (app / "Contents/Resources/runtime.dat").unlink()
+            (app / "Contents/Resources/BillionBeers.icns").unlink()
             with self.assertRaisesRegex(VerificationError, "Resources directory is empty"):
                 verify_distribution(app, require_arm64=False)
 

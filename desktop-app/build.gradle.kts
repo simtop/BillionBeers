@@ -17,6 +17,7 @@ compose.desktop {
       packageName = "BillionBeers"
       packageVersion = "1.0.0"
       macOS {
+        iconFile.set(project.file("icons/BillionBeers.icns"))
         bundleID = "com.simtop.billionbeers.desktop"
       }
     }

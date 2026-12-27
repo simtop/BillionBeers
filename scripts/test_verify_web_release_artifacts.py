@@ -49,8 +49,11 @@ class VerifyWebReleaseArtifactsTest(unittest.TestCase):
     def make_distribution(self, root: Path, *, extra: bool = False) -> Path:
         distribution = root / "distribution"
         distribution.mkdir()
+        for icon in ("favicon.png", "apple-touch-icon.png"):
+            source = Path(__file__).resolve().parents[1] / "web-app/src/wasmJsMain/resources" / icon
+            (distribution / icon).write_bytes(source.read_bytes())
         (distribution / "index.html").write_text(
-            '<!doctype html><script src="web-app.js"></script>', encoding="utf-8"
+            '<!doctype html><link rel="icon" sizes="32x32" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><script src="web-app.js"></script>', encoding="utf-8"
         )
         (distribution / "web-app.js").write_text(
             'console.log(r.p+"app.wasm");', encoding="utf-8"
@@ -86,9 +89,9 @@ class VerifyWebReleaseArtifactsTest(unittest.TestCase):
             self.assertEqual(7, manifest["checks"]["wasm_browser_tests_executed"])
             self.assertEqual("revision", manifest["source_revision"])
             self.assertEqual("clean", manifest["working_tree"])
-            self.assertEqual(3, manifest["file_count"])
+            self.assertEqual(5, manifest["file_count"])
             self.assertEqual(
-                ["app.wasm", "index.html", "web-app.js"],
+                ["app.wasm", "apple-touch-icon.png", "favicon.png", "index.html", "web-app.js"],
                 [record["path"] for record in manifest["files"]],
             )
             self.assertTrue((packet / "distribution" / "app.wasm").is_file())
@@ -101,8 +104,10 @@ class VerifyWebReleaseArtifactsTest(unittest.TestCase):
             for name, content in (
                 ("web-app.js", 'console.log(r.p+"app.wasm");'),
                 ("data.txt", "fixture"),
+                ("apple-touch-icon.png", (first_distribution / "apple-touch-icon.png").read_bytes()),
+                ("favicon.png", (first_distribution / "favicon.png").read_bytes()),
                 ("app.wasm", "wasm"),
-                ("index.html", '<!doctype html><script src="web-app.js"></script>'),
+                ("index.html", '<!doctype html><link rel="icon" sizes="32x32" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><script src="web-app.js"></script>'),
             ):
                 target = second_distribution / name
                 target.write_bytes(content.encode() if isinstance(content, str) else content)

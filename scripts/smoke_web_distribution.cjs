@@ -145,6 +145,7 @@ function startServer(compressed) {
       return;
     }
     const contentType = file.endsWith('.js') ? 'application/javascript' :
+      file.endsWith('.png') ? 'image/png' :
       file.endsWith('.wasm') ? 'application/wasm' : 'text/html; charset=utf-8';
     if (compressed?.has(file)) {
       const body = compressed.get(file);
@@ -436,6 +437,23 @@ async function waitForMissingBeer(devtools, hash, language = 'en') {
     node.textContent.trim() === ${JSON.stringify(copy.action)})`);
 }
 
+async function verifyIcons(devtools) {
+  const result = await devtools.send('Runtime.evaluate', {
+    awaitPromise: true,
+    returnByValue: true,
+    expression: `Promise.all([['icon', 32], ['apple-touch-icon', 180]].map(async ([rel, size]) => {
+      const link = document.querySelector('link[rel="' + rel + '"]');
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      return image.naturalWidth === size && image.naturalHeight === size;
+    }))`,
+  });
+  if (result.exceptionDetails || !result.result.value.every(Boolean)) {
+    throw new Error('Browser could not decode the favicon and touch icon at their declared sizes');
+  }
+}
+
 async function verifyOnboardingReload(devtools) {
   // Missing-link recovery bypasses welcome for its session but must not consume it.
   await devtools.send('Page.reload');
@@ -672,6 +690,7 @@ async function main(compressed) {
     }
     await devtools.send('Page.navigate', { url: `http://127.0.0.1:${port}${prefix}#beer/web-smoke-1` });
     const coldMissingBeer = await verifyColdMissingBeer(devtools, requests, browserVersion);
+    await verifyIcons(devtools);
     await verifyOnboardingReload(devtools);
     const canvasExpression = `(() => {
       const findCanvas = root => {
