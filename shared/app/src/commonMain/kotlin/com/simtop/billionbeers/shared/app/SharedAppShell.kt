@@ -113,7 +113,7 @@ data class SharedAppChromeStrings(
 data class SharedAppListStrings(
   val loadMoreFailed: String,
   val retry: String,
-  val endOfList: (Int) -> String,
+  val endOfList: @Composable (Int) -> String,
 )
 
 /** Copy used by the search destination and its paging footer. */
@@ -124,11 +124,11 @@ data class SharedAppSearchStrings(
   val clearStyle: String,
   val clearFilters: String,
   val prompt: String,
-  val noResults: (String) -> String,
-  val resultCount: (Int) -> String,
+  val noResults: @Composable (String) -> String,
+  val resultCount: @Composable (Int) -> String,
   val loadMoreFailed: String,
   val retry: String,
-  val endOfList: (Int) -> String,
+  val endOfList: @Composable (Int) -> String,
 )
 
 /** Copy used by the favorites destination. */

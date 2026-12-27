@@ -30,13 +30,28 @@ import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 class DesktopDetailAccessibilityTest {
+  private val originalLocale = Locale.getDefault()
+
+  @Before
+  fun useEnglishLabels() {
+    Locale.setDefault(Locale.ENGLISH)
+  }
+
+  @After
+  fun restoreLocale() {
+    Locale.setDefault(originalLocale)
+  }
+
   @Test
   fun controlsRemainVisibleOverWhiteImagesAndTwoLineTitleHasRoom() =
     runSkikoComposeUiTest(size = Size(390f, 844f)) {
