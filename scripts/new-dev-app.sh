@@ -1,31 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 
-# Scaffolds a new standalone "app-dev-<feature>" module: a minimal Android application that
-# compiles only one feature module (+ fakes), for a seconds-scale build/install loop instead of
-# the full :app. See app-dev-beerslist/README.md for the pattern this script replicates.
-#
-# Usage:
-#   scripts/new-dev-app.sh <feature> [PascalName] [gradlePath]
-#
-# Examples:
-#   scripts/new-dev-app.sh beerdetail
-#   scripts/new-dev-app.sh beerdetail BeerDetail :feature:beerdetail
-#
-# <feature>    lowercase suffix used for the module dir (app-dev-<feature>) and package
-#              (com.simtop.billionbeers.dev<feature>). Required.
-# [PascalName] class-name prefix (Dev<PascalName>Application, etc). Defaults to <feature> with
-#              just its first letter capitalized - pass this explicitly for multi-word names
-#              (e.g. "beerdetail" -> "BeerDetail", not the default "Beerdetail").
-# [gradlePath] the feature module's Gradle project path. Defaults to ":feature:<feature>".
+# Run from the repository root. Gradle discovers modules by their build scripts.
+export LC_ALL=C
+fail() { echo "error: $*" >&2; exit 1; }
 
 FEATURE="${1:-}"
-if [ -z "$FEATURE" ]; then
-  echo "Usage: scripts/new-dev-app.sh <feature> [PascalName] [gradlePath]" >&2
-  echo "Example: scripts/new-dev-app.sh beerdetail BeerDetail :feature:beerdetail" >&2
-  exit 1
-fi
-
+[[ $FEATURE =~ ^[a-z][a-z0-9]*$ ]] || fail "expected a lowercase feature suffix, e.g. favorites"
 DEFAULT_PASCAL="$(tr '[:lower:]' '[:upper:]' <<< "${FEATURE:0:1}")${FEATURE:1}"
 PASCAL="${2:-$DEFAULT_PASCAL}"
 GRADLE_PATH="${3:-:feature:$FEATURE}"
@@ -35,30 +16,33 @@ PACKAGE="com.simtop.billionbeers.dev$FEATURE"
 PACKAGE_PATH="com/simtop/billionbeers/dev$FEATURE"
 APP_CLASS="Dev${PASCAL}Application"
 
-if [ -d "$MODULE_DIR" ]; then
-  echo "error: $MODULE_DIR already exists" >&2
-  exit 1
-fi
+[[ $PASCAL =~ ^[A-Z][A-Za-z0-9]*$ ]] || fail "expected a PascalCase class prefix"
+[[ $GRADLE_PATH =~ ^(:[a-z][a-z0-9]*(-[a-z0-9]+)*)+$ ]] || fail "invalid Gradle path"
+[[ ! -e $MODULE_DIR && ! -L $MODULE_DIR ]] || fail "$MODULE_DIR already exists"
 
-GRADLE_PATH_DIR="$(echo "$GRADLE_PATH" | tr ':' '/' | sed 's#^/##')"
-if [ ! -d "$GRADLE_PATH_DIR" ]; then
-  echo "warning: $GRADLE_PATH_DIR does not look like an existing module directory - continuing anyway" >&2
+MODULE_PATH=${GRADLE_PATH#:}
+BUILD_FILE="${MODULE_PATH//://}/build.gradle.kts"
+[[ -f $BUILD_FILE ]] || fail "missing module build script: $BUILD_FILE"
+if grep -Eq 'dynamic[.-]feature' "$BUILD_FILE"; then
+  fail "$GRADLE_PATH is a dynamic feature. Use make install for the base app (ADR 0004)."
 fi
+grep -Eq 'id\("billionbeers\.android\.feature"\)' "$BUILD_FILE" ||
+  fail "$GRADLE_PATH must be a regular Android feature"
 
-# Dynamic feature modules (billionbeers.android.dynamic.feature) hardcode
-# implementation(project(":app")) and can only ever attach to that one base app - AGP rejects
-# any other application depending on them at resource-link time ("this application is not
-# configured to use dynamic features"), not just at runtime. There is no config flag around
-# this. See docs/beerdetail_dev_app.md for the full investigation and possible workarounds.
-if [ -f "$GRADLE_PATH_DIR/build.gradle.kts" ] && grep -q "dynamic.feature\|dynamic-feature" "$GRADLE_PATH_DIR/build.gradle.kts"; then
-  echo "error: $GRADLE_PATH is a dynamic feature module - this script cannot make a" >&2
-  echo "standalone dev-app depend on it (AGP hard-blocks it at assembleDebug, not just a" >&2
-  echo "build-speed cost). See docs/beerdetail_dev_app.md for context and possible workarounds." >&2
-  exit 1
-fi
+case "$GRADLE_PATH" in
+  :feature:favorites)
+    SCREEN_IMPORT="import com.simtop.feature.favorites.FavoritesScreen"
+    SCREEN="FavoritesScreen(onBeerClick = {})"
+    ;;
+  *)
+    SCREEN_IMPORT=""
+    SCREEN="// TODO: host the real $PASCAL screen here."
+    ;;
+esac
 
 SRC_DIR="$MODULE_DIR/src/main/java/$PACKAGE_PATH"
 DI_DIR="$SRC_DIR/di"
+mkdir "$MODULE_DIR"
 mkdir -p "$DI_DIR"
 
 cat > "$MODULE_DIR/build.gradle.kts" <<EOF
@@ -71,6 +55,9 @@ plugins {
 android {
   namespace = "$PACKAGE"
 
+  // A new host has no legacy findings to suppress.
+  lint { baseline = null }
+
   defaultConfig {
     applicationId = "$PACKAGE"
     versionCode = 1
@@ -79,20 +66,12 @@ android {
 }
 
 dependencies {
-  // Only the module under active development, plus its fakes - keep this list as small as
-  // possible so this assembles in seconds. Add whichever fakes module(s) $FEATURE needs.
-  implementation(project("$GRADLE_PATH"))
-  implementation(project(":beer-domain:api"))
-  implementation(project(":beer-domain:fakes"))
-  implementation(project(":core"))
-  implementation(project(":core:designsystem"))
-  implementation(project(":navigation"))
-  implementation(project(":presentation-utils"))
-
-  implementation(libs.androidPlayCore)
-  implementation(libs.androidPlayCoreKtx)
+  implementation(this.project("$GRADLE_PATH"))
+  implementation(this.project(":beer-domain:api"))
+  implementation(this.project(":beer-domain:fakes"))
+  implementation(this.project(":core"))
+  implementation(this.project(":core:designsystem"))
   implementation(libs.androidxActivityCompose)
-  implementation(libs.kotlinx.serialization.json)
 }
 EOF
 
@@ -143,10 +122,6 @@ class $APP_CLASS : Application(), GraphProvider {
 }
 EOF
 
-# MainActivity is deliberately left as a TODO scaffold: every feature's screen has a different
-# entry-point signature (BeersListScreen just takes an onBeerClick callback; BeerDetail needs a
-# Beer instance and is normally loaded reflectively from a dynamic feature), so this can't be
-# templated correctly without knowing which feature is being wired up.
 cat > "$SRC_DIR/MainActivity.kt" <<EOF
 package $PACKAGE
 
@@ -156,7 +131,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import com.simtop.billionbeers.core.designsystem.theme.BillionBeersTheme
-import com.simtop.billionbeers.presentation.android.core.LocalSplitInstallManager
+$SCREEN_IMPORT
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 
 class MainActivity : ComponentActivity() {
@@ -166,16 +141,9 @@ class MainActivity : ComponentActivity() {
     val appGraph = (applicationContext as $APP_CLASS).appGraph
     enableEdgeToEdge()
     setContent {
-      CompositionLocalProvider(
-        LocalMetroViewModelFactory provides appGraph.metroViewModelFactory,
-        LocalSplitInstallManager provides appGraph.splitInstallManager,
-      ) {
+      CompositionLocalProvider(LocalMetroViewModelFactory provides appGraph.metroViewModelFactory) {
         BillionBeersTheme {
-          // TODO: host $PASCAL's real screen here, e.g.:
-          //   ${PASCAL}Screen(onBackClick = {})
-          // If the screen needs data its ViewModel doesn't fetch itself (like BeerDetail's Beer
-          // parameter), construct a sample instance here or seed it via a fake repository in
-          // di/DevFakesModule.kt instead.
+          $SCREEN
         }
       }
     }
@@ -187,7 +155,6 @@ cat > "$DI_DIR/DevAppGraph.kt" <<EOF
 package $PACKAGE.di
 
 import android.content.Context
-import com.google.android.play.core.splitinstall.SplitInstallManager
 import com.simtop.core.di.ApplicationContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
@@ -198,7 +165,6 @@ import dev.zacsweers.metrox.viewmodel.MetroViewModelMultibindings
 @DependencyGraph(AppScope::class)
 interface DevAppGraph : MetroViewModelMultibindings {
   val metroViewModelFactory: MetroViewModelFactory
-  val splitInstallManager: SplitInstallManager
 
   @DependencyGraph.Factory
   fun interface Factory {
@@ -233,83 +199,74 @@ interface ViewModelMapsModule {
 }
 EOF
 
-cat > "$DI_DIR/SplitInstallModule.kt" <<EOF
+if [[ $GRADLE_PATH == :feature:favorites ]]; then
+  cat > "$DI_DIR/DevFakesModule.kt" <<EOF
 package $PACKAGE.di
 
-import android.content.Context
-import com.google.android.play.core.splitinstall.SplitInstallManager
-import com.google.android.play.core.splitinstall.SplitInstallManagerFactory
-import com.simtop.core.di.ApplicationContext
+import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.domain.repositories.BeersRepository
+import com.simtop.billionbeers.testing.domain.FakeBeersRepository
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 
 @ContributesTo(AppScope::class)
-interface SplitInstallModule {
-
+interface DevFakesModule {
   @Provides
   @SingleIn(AppScope::class)
-  fun provideSplitInstallManager(@ApplicationContext context: Context): SplitInstallManager {
-    return SplitInstallManagerFactory.create(context)
-  }
+  fun provideBeersRepository(): BeersRepository = FakeBeersRepository(initialBeers = favorites)
 }
-EOF
 
-# Left as a commented-out stub - every feature depends on different repositories, so there's no
-# single correct fake binding to generate here.
-cat > "$DI_DIR/DevFakesModule.kt" <<EOF
+private val favorites =
+  listOf(
+    Beer(
+      id = "1",
+      name = "Harbor Pale",
+      tagline = "Citrus and pine",
+      description = "A crisp pale ale.",
+      imageUrl = "",
+      abv = 4.5,
+      ibu = 35.0,
+      foodPairing = listOf("Fish and chips"),
+      isFavorite = true,
+    ),
+    Beer(
+      id = "2",
+      name = "Night Porter",
+      tagline = "Roasted malt",
+      description = "A dark porter with notes of cocoa.",
+      imageUrl = "",
+      abv = 5.2,
+      ibu = 28.0,
+      foodPairing = listOf("Chocolate cake"),
+      isFavorite = true,
+    ),
+  )
+EOF
+  cat > "$MODULE_DIR/README.md" <<EOF
+# Dev $PASCAL
+
+Run \`make install MODULE=:$MODULE_DIR\` and open **Dev: $PASCAL**.
+Favorites shows Harbor Pale and Night Porter offline. Taps stay on this screen.
+Each new process starts with a fresh in-memory repository.
+
+To see the empty state, change \`initialBeers = favorites\` to
+\`initialBeers = emptyList()\` in \`di/DevFakesModule.kt\`, reinstall and reopen.
+Restore the original argument and reinstall to bring back both rows.
+EOF
+  echo "Created $MODULE_DIR. Run make install MODULE=:$MODULE_DIR"
+else
+  cat > "$DI_DIR/DevFakesModule.kt" <<EOF
 package $PACKAGE.di
 
-// TODO: bind $PASCAL's repositories to fakes here, e.g.:
-//
-// import com.simtop.billionbeers.domain.repositories.BeersRepository
-// import com.simtop.billionbeers.testing.domain.FakeBeersRepository
-// import dev.zacsweers.metro.AppScope
-// import dev.zacsweers.metro.ContributesTo
-// import dev.zacsweers.metro.Provides
-// import dev.zacsweers.metro.SingleIn
-//
-// @ContributesTo(AppScope::class)
-// interface DevFakesModule {
-//   @Provides
-//   @SingleIn(AppScope::class)
-//   fun provideBeersRepository(): BeersRepository = FakeBeersRepository(initialBeers = sampleBeers)
-// }
+// TODO: bind the repositories required by $PASCAL to AppScope fakes.
 EOF
+  cat > "$MODULE_DIR/README.md" <<EOF
+# Dev $PASCAL (manual scaffold)
 
-cat > "$MODULE_DIR/README.md" <<EOF
-# $MODULE_DIR
-
-Standalone dev-app for \`$GRADLE_PATH\`, stamped out by \`scripts/new-dev-app.sh\`. See
-\`app-dev-beerslist/README.md\` for the pattern this replicates in full.
-
-## Still TODO after generation
-
-1. **di/DevFakesModule.kt**: bind whatever repositories $PASCAL depends on to fakes (uncomment
-   and adapt the template, or write a new fake if one doesn't exist in a \`:fakes\` module yet).
-2. **MainActivity.kt**: replace the TODO block with the real call to $PASCAL's screen composable.
-3. If \`$GRADLE_PATH\` is a dynamic feature (like \`:feature:beerdetail\`), its screen is normally
-   loaded reflectively via \`DynamicFeatureContentProvider\` - for this dev-app you can most
-   likely call the underlying \`@Composable\` screen function directly instead, since there's no
-   split-install to gate here (check what the feature's provider implementation wraps).
-
-## Regenerating
-
-Delete \`$MODULE_DIR/\` and its \`include(":$MODULE_DIR")\` line in \`settings.gradle.kts\`, then
-rerun: \`scripts/new-dev-app.sh $FEATURE $PASCAL $GRADLE_PATH\`
+Bind the repositories for \`$GRADLE_PATH\` in \`di/DevFakesModule.kt\` and call the
+feature screen in \`MainActivity.kt\`. Then run \`make install MODULE=:$MODULE_DIR\`.
 EOF
-
-if ! grep -q "include(\":$MODULE_DIR\")" settings.gradle.kts; then
-  awk -v line="include(\":$MODULE_DIR\")" '
-    { print }
-    /include\(":app"\)/ && !done { print line; done=1 }
-  ' settings.gradle.kts > settings.gradle.kts.tmp
-  mv settings.gradle.kts.tmp settings.gradle.kts
+  echo "Created manual scaffold $MODULE_DIR. Complete $DI_DIR/DevFakesModule.kt and $SRC_DIR/MainActivity.kt."
 fi
-
-echo "Created $MODULE_DIR and registered it in settings.gradle.kts."
-echo "Next steps:"
-echo "  1. Fill in $DI_DIR/DevFakesModule.kt"
-echo "  2. Fill in $SRC_DIR/MainActivity.kt"
-echo "  3. ./gradlew :$MODULE_DIR:installDebug"

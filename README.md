@@ -92,8 +92,9 @@ The app installs each feature when you open it. Install `bundletool` first, or l
 it through Homebrew on macOS. The installer expects `ANDROID_HOME` or the default macOS SDK location.
 If you clear the app's data, rerun `make install` to restore the staged features.
 
-To work on the list screen with an in-memory repository, see the
-[beers list dev app](app-dev-beerslist/README.md).
+To work on a single screen with an in-memory repository, see the
+[beers list dev app](app-dev-beerslist/README.md) or the
+[Favorites dev app](app-dev-favorites/README.md).
 
 ## Platform support
 
