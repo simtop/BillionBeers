@@ -23,11 +23,21 @@ class VerifyWebStaticTest(unittest.TestCase):
         wasm_names: tuple[str, ...] = ("app.wasm",),
     ) -> Path:
         directory = Path(tempfile.mkdtemp())
+        html += '<link rel="icon" sizes="32x32" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">'
+        for icon in ("favicon.png", "apple-touch-icon.png"):
+            source = MODULE_PATH.parents[1] / "web-app/src/wasmJsMain/resources" / icon
+            (directory / icon).write_bytes(source.read_bytes())
         (directory / "index.html").write_text(html, encoding="utf-8")
         (directory / "web-app.js").write_text(javascript, encoding="utf-8")
         for wasm_name in wasm_names:
             (directory / wasm_name).write_bytes(b"wasm")
         return directory
+
+    def test_wrong_touch_icon_size_is_rejected(self):
+        directory = self.write_distribution('<script src="web-app.js"></script>')
+        (directory / "apple-touch-icon.png").write_bytes((directory / "favicon.png").read_bytes())
+        with self.assertRaisesRegex(verifier.VerificationError, "180x180"):
+            verifier.verify_distribution(directory)
 
     def test_relative_assets_and_wasm_are_accepted(self):
         directory = self.write_distribution(

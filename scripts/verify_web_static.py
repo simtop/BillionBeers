@@ -20,10 +20,13 @@ class AssetReferenceParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.references: list[tuple[str, str]] = []
+        self.icons: dict[str, str] = {}
         self.base_href: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
+        if tag == "link" and attributes.get("href"):
+            self.icons[attributes.get("rel") or ""] = attributes["href"]
         if tag == "base" and attributes.get("href"):
             self.base_href = attributes["href"]
         for attribute in ("src", "href"):
@@ -89,6 +92,15 @@ def verify_distribution(root: Path, entrypoint: str = "index.html") -> list[str]
         if not target.is_file():
             raise VerificationError(f"{label} is missing: {reference}")
         checked.append(relative_path.as_posix())
+
+    for rel, size in (("icon", 32), ("apple-touch-icon", 180)):
+        reference = parser.icons.get(rel)
+        if not reference:
+            raise VerificationError(f"Missing {rel} link")
+        icon = root / _relative_asset_path(reference, Path(entrypoint))
+        data = icon.read_bytes()
+        if data[:8] != b"\x89PNG\r\n\x1a\n" or data[16:24] != size.to_bytes(4, "big") * 2:
+            raise VerificationError(f"Invalid {rel} PNG, expected {size}x{size}")
 
     wasm_files = [path for path in files if path.suffix == ".wasm"]
     if not wasm_files:

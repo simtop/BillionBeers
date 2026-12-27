@@ -74,10 +74,14 @@ def _verify_app(app: Path, require_arm64: bool) -> list[str]:
         raise VerificationError(f"application executable is missing or empty: {executable}")
     if not any(resources.iterdir()):
         raise VerificationError(f"application Resources directory is empty: {resources}")
+    icon = resources / "BillionBeers.icns"
+    if (info.get("CFBundleIconFile") != icon.name or not icon.is_file()
+            or icon.is_symlink() or not icon.read_bytes().startswith(b"icns")):
+        raise VerificationError("Missing or invalid BillionBeers application icon")
     if require_arm64:
         _check_architecture(executable)
 
-    return [str(info_path.relative_to(app)), str(executable.relative_to(app))]
+    return [str(icon.relative_to(app)), str(info_path.relative_to(app)), str(executable.relative_to(app))]
 
 
 def _hdiutil(operation: str, *args: str) -> None:

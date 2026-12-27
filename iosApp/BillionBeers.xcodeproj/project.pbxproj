@@ -6,11 +6,13 @@
 
 /* Begin PBXBuildFile section */
     A10000010000000000000001 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000001 /* AppModel.swift */; };
+    A10000010000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000002 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
     A10000020000000000000001 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
     A10000030000000000000001 /* BillionBeers.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BillionBeers.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    A10000020000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -35,6 +37,7 @@
       isa = PBXGroup;
       children = (
         A10000020000000000000001 /* AppModel.swift */,
+        A10000020000000000000002 /* Assets.xcassets */,
       );
       path = BillionBeers;
       sourceTree = "<group>";
@@ -97,7 +100,7 @@
     A10000130000000000000001 /* Resources */ = {
       isa = PBXResourcesBuildPhase;
       buildActionMask = 2147483647;
-      files = ();
+      files = (A10000010000000000000002 /* Assets.xcassets in Resources */,);
       runOnlyForDeploymentPostprocessing = 0;
     };
 /* End PBXResourcesBuildPhase section */
@@ -142,6 +145,7 @@
         CURRENT_PROJECT_VERSION = 1;
         DEVELOPMENT_TEAM = "";
         GENERATE_INFOPLIST_FILE = NO;
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         INFOPLIST_FILE = BillionBeers/Info.plist;
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -168,6 +172,7 @@
         CODE_SIGNING_REQUIRED = NO;
         CURRENT_PROJECT_VERSION = 1;
         GENERATE_INFOPLIST_FILE = NO;
+        ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
         INFOPLIST_FILE = BillionBeers/Info.plist;
         IPHONEOS_DEPLOYMENT_TARGET = 17.0;
         LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");

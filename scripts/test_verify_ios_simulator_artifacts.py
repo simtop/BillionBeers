@@ -32,6 +32,7 @@ class VerifyIosSimulatorArtifactsTest(unittest.TestCase):
         app = root / "BillionBeers.app"
         (app / "Frameworks" / "BillionBeersData.framework").mkdir(parents=True)
         (app / "Resources").mkdir()
+        (app / "Assets.car").write_bytes(b"catalog")
         (app / "BillionBeers").write_bytes(self.macho())
         (app / "Frameworks" / "BillionBeersData.framework" / "BillionBeersData").write_bytes(
             self.macho(file_type=6)
@@ -42,11 +43,26 @@ class VerifyIosSimulatorArtifactsTest(unittest.TestCase):
                 {
                     "CFBundleExecutable": "BillionBeers",
                     "CFBundleIdentifier": "com.simtop.billionbeers.ios",
+                    "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}},
                     "CFBundlePackageType": "APPL",
                 }
             )
         )
         return app
+
+    def test_missing_icon_catalog_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = self.make_app(Path(directory))
+            (app / "Assets.car").unlink()
+            with self.assertRaisesRegex(module.VerificationError, "AppIcon"):
+                module._validate_app(app)
+
+    def test_app_icon_source_is_opaque_and_full_size(self):
+        catalog = Path(__file__).resolve().parents[1] / "iosApp/BillionBeers/Assets.xcassets/AppIcon.appiconset"
+        entry, = json.loads((catalog / "Contents.json").read_text())["images"]
+        self.assertEqual("1024x1024", entry["size"])
+        png = (catalog / entry["filename"]).read_bytes()
+        self.assertEqual((1024, 1024, 8, 2), struct.unpack(">IIBB", png[16:26]))
 
     def make_reports(self, root: Path, *, skipped: int = 0, failures: int = 0) -> Path:
         reports = root / "reports"
