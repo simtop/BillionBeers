@@ -14,7 +14,7 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.ContentScale
-import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.FontFamily
@@ -32,10 +32,10 @@ private fun color(role: (BillionBeersColors) -> Color) =
 @Composable
 fun BrandWidgetContainer(content: @Composable ColumnScope.() -> Unit) {
   Column(
-    GlanceModifier.fillMaxWidth()
+    GlanceModifier.fillMaxSize()
       .background(color { it.background })
       .cornerRadius(24.dp)
-      .padding(16.dp),
+      .padding(horizontal = 12.dp, vertical = 6.dp),
     verticalAlignment = Alignment.Vertical.Top,
     content = content,
   )
@@ -50,12 +50,13 @@ fun BrandWidgetText(
   Text(
     text,
     modifier,
+    maxLines = if (role == BrandWidgetTextRole.Body) 2 else 1,
     style =
       TextStyle(
         color = color { if (role == BrandWidgetTextRole.Title) it.primary else it.onBackground },
         fontSize =
           when (role) {
-            BrandWidgetTextRole.Title -> 16.sp
+            BrandWidgetTextRole.Title -> 18.sp
             BrandWidgetTextRole.Body -> 14.sp
             BrandWidgetTextRole.BeerTitle -> 15.sp
           },
@@ -70,6 +71,7 @@ fun BrandWidgetText(
 fun BrandWidgetAvailabilityBadge(text: String, available: Boolean) {
   Text(
     text,
+    maxLines = 1,
     modifier =
       GlanceModifier.padding(top = 3.dp)
         .background(color { if (available) it.availableContainer else it.material.surfaceVariant })
@@ -78,7 +80,7 @@ fun BrandWidgetAvailabilityBadge(text: String, available: Boolean) {
     style =
       TextStyle(
         color = color { if (available) it.onAvailableContainer else it.material.onSurfaceVariant },
-        fontSize = 11.sp,
+        fontSize = 12.sp,
       ),
   )
 }
