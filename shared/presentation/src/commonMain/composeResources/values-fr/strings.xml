@@ -1,0 +1,14 @@
+<resources>
+    <string name="welcome_headline">Trouvez votre prochain coup de cœur.</string>
+    <string name="welcome_body">Découvrez les bières et leurs styles. Trouvez celle qui vous plaira.</string>
+    <string name="welcome_explore">Explorer les bières</string>
+    <string name="welcome_reassurance">Sans créer de compte. Vos favoris restent sur cet appareil.</string>
+    <string name="welcome_collection_headline">Créez votre collection.</string>
+    <string name="welcome_collection_body">Touchez le cœur pour enregistrer une bière. Retrouvez vos favoris quand vous le souhaitez.</string>
+    <string name="welcome_next">Suivant</string>
+    <string name="welcome_back">Retour</string>
+    <string name="welcome_skip">Passer</string>
+    <string name="welcome_page_position">Page %1$d sur %2$d</string>
+    <string name="welcome_favorite_hint">Cette bière vous plaît ? Touchez le cœur pour la garder dans vos favoris.</string>
+    <string name="welcome_got_it">Compris</string>
+</resources>

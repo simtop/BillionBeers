@@ -1,0 +1,68 @@
+<resources>
+    <string name="back">Atrás</string>
+    <string name="catalog">Catálogo</string>
+    <string name="favorites">Favoritos</string>
+    <string name="search">Buscar</string>
+    <string name="browse">Explorar</string>
+    <string name="saved_filters">Filtros guardados</string>
+    <string name="load_error">No se pudieron cargar las cervezas</string>
+    <string name="load_more_failed">No se pudieron cargar más cervezas</string>
+    <string name="retry">Reintentar</string>
+    <string name="favorites_empty">Aún no tienes cervezas favoritas</string>
+    <string name="search_hint">Buscar cervezas</string>
+    <string name="style_filter">Estilos</string>
+    <string name="all_styles">Todos los estilos</string>
+    <string name="clear_style">Quitar estilo</string>
+    <string name="clear_filters">Borrar filtros</string>
+    <string name="search_prompt">Escribe al menos dos caracteres para buscar</string>
+    <string name="filters_empty">Aún no hay filtros guardados</string>
+    <string name="load_failed">No se pudieron cargar los filtros guardados. Reintentando.</string>
+    <string name="filter_name">Nombre del filtro</string>
+    <string name="rename">Cambiar nombre</string>
+    <string name="delete">Eliminar</string>
+    <string name="save_filter">Guardar</string>
+    <string name="filter_preset_limit_reached">Puedes guardar hasta 10 filtros. Elimina uno antes de guardar otro.</string>
+    <string name="save_filter_failed">No se pudo guardar el filtro.</string>
+    <string name="mutate_filter_failed">No se pudo modificar este filtro guardado. Inténtalo de nuevo.</string>
+    <string name="breweries_tab">Cervecerías</string>
+    <string name="browse_empty">No hay nada que explorar</string>
+    <string name="no_beers">No se encontraron cervezas</string>
+    <string name="add_to_favorites">Añadir a favoritos</string>
+    <string name="remove_from_favorites">Quitar de favoritos</string>
+    <string name="available">Disponible</string>
+    <string name="out_of_stock">Agotada</string>
+    <string name="mark_as_empty">Marcar como vacío</string>
+    <string name="refill_barrels">Rellenar barriles</string>
+    <string name="description">Descripción</string>
+    <string name="food_pairing">Maridaje</string>
+    <string name="abv">Alcohol</string>
+    <string name="ibu">IBU</string>
+    <string name="details">Detalles</string>
+    <string name="srm">SRM</string>
+    <string name="released">Lanzamiento</string>
+    <string name="serving_temperature">Temperatura de servicio</string>
+    <string name="fermentation">Fermentación</string>
+    <string name="ingredients">Ingredientes</string>
+    <string name="recommended_glasses">Vasos recomendados</string>
+    <string name="no_results">No se encontraron cervezas para «%1$s»</string>
+    <string name="brewery_founded">%1$s · fundada en %2$d</string>
+    <string name="image_description">Imagen de %1$s</string>
+    <string name="no_image">Sin imagen</string>
+    <string name="starting">Iniciando Billion Beers</string>
+    <plurals name="beer_count">
+        <item quantity="one">%1$d cerveza</item>
+        <item quantity="other">%1$d cervezas</item>
+    </plurals>
+    <plurals name="end_list">
+        <item quantity="one">Fin de la lista · %1$d cerveza</item>
+        <item quantity="other">Fin de la lista · %1$d cervezas</item>
+    </plurals>
+    <plurals name="end_results">
+        <item quantity="one">Fin de los resultados · %1$d cerveza</item>
+        <item quantity="other">Fin de los resultados · %1$d cervezas</item>
+    </plurals>
+    <plurals name="result_count">
+        <item quantity="one">%1$d resultado</item>
+        <item quantity="other">%1$d resultados</item>
+    </plurals>
+</resources>

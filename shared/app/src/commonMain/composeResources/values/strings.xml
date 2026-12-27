@@ -1,0 +1,68 @@
+<resources>
+    <string name="back">Back</string>
+    <string name="catalog">Catalog</string>
+    <string name="favorites">Favorites</string>
+    <string name="search">Search</string>
+    <string name="browse">Browse</string>
+    <string name="saved_filters">Saved filters</string>
+    <string name="load_error">Unable to load beers</string>
+    <string name="load_more_failed">More beers could not be loaded</string>
+    <string name="retry">Retry</string>
+    <string name="favorites_empty">No favorite beers yet</string>
+    <string name="search_hint">Search beers</string>
+    <string name="style_filter">Styles</string>
+    <string name="all_styles">All styles</string>
+    <string name="clear_style">Clear style</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="search_prompt">Type at least two characters to search</string>
+    <string name="filters_empty">No saved filters yet</string>
+    <string name="load_failed">Could not load saved filters. Retrying.</string>
+    <string name="filter_name">Filter name</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="save_filter">Save</string>
+    <string name="filter_preset_limit_reached">You can save up to 10 filters. Delete one before saving another.</string>
+    <string name="save_filter_failed">The filter could not be saved.</string>
+    <string name="mutate_filter_failed">This saved filter could not be changed. Try again.</string>
+    <string name="breweries_tab">Breweries</string>
+    <string name="browse_empty">Nothing to browse</string>
+    <string name="no_beers">No beers found</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="available">Available</string>
+    <string name="out_of_stock">Out of stock</string>
+    <string name="mark_as_empty">Mark as empty</string>
+    <string name="refill_barrels">Refill barrels</string>
+    <string name="description">Description</string>
+    <string name="food_pairing">Food pairing</string>
+    <string name="abv">ABV</string>
+    <string name="ibu">IBU</string>
+    <string name="details">Details</string>
+    <string name="srm">SRM</string>
+    <string name="released">Released</string>
+    <string name="serving_temperature">Serving temperature</string>
+    <string name="fermentation">Fermentation</string>
+    <string name="ingredients">Ingredients</string>
+    <string name="recommended_glasses">Recommended glasses</string>
+    <string name="no_results">No beers found for "%1$s"</string>
+    <string name="brewery_founded">%1$s · founded %2$d</string>
+    <string name="image_description">%1$s image</string>
+    <string name="no_image">No image</string>
+    <string name="starting">Starting Billion Beers</string>
+    <plurals name="beer_count">
+        <item quantity="one">%1$d beer</item>
+        <item quantity="other">%1$d beers</item>
+    </plurals>
+    <plurals name="end_list">
+        <item quantity="one">End of list · %1$d beer</item>
+        <item quantity="other">End of list · %1$d beers</item>
+    </plurals>
+    <plurals name="end_results">
+        <item quantity="one">End of results · %1$d beer</item>
+        <item quantity="other">End of results · %1$d beers</item>
+    </plurals>
+    <plurals name="result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+</resources>

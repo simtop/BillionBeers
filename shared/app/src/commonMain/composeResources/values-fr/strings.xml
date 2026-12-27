@@ -1,0 +1,68 @@
+<resources>
+    <string name="back">Retour</string>
+    <string name="catalog">Catalogue</string>
+    <string name="favorites">Favoris</string>
+    <string name="search">Rechercher</string>
+    <string name="browse">Explorer</string>
+    <string name="saved_filters">Filtres enregistrés</string>
+    <string name="load_error">Impossible de charger les bières</string>
+    <string name="load_more_failed">Impossible de charger plus de bières</string>
+    <string name="retry">Réessayer</string>
+    <string name="favorites_empty">Aucune bière favorite</string>
+    <string name="search_hint">Rechercher des bières</string>
+    <string name="style_filter">Styles</string>
+    <string name="all_styles">Tous les styles</string>
+    <string name="clear_style">Effacer le style</string>
+    <string name="clear_filters">Effacer les filtres</string>
+    <string name="search_prompt">Saisissez au moins deux caractères</string>
+    <string name="filters_empty">Aucun filtre enregistré</string>
+    <string name="load_failed">Impossible de charger les filtres enregistrés. Nouvelle tentative.</string>
+    <string name="filter_name">Nom du filtre</string>
+    <string name="rename">Renommer</string>
+    <string name="delete">Supprimer</string>
+    <string name="save_filter">Enregistrer</string>
+    <string name="filter_preset_limit_reached">Vous pouvez enregistrer jusqu'à 10 filtres. Supprimez-en un avant d'en ajouter un autre.</string>
+    <string name="save_filter_failed">Impossible d'enregistrer le filtre.</string>
+    <string name="mutate_filter_failed">Impossible de modifier ce filtre enregistré. Réessayez.</string>
+    <string name="breweries_tab">Brasseries</string>
+    <string name="browse_empty">Rien à explorer</string>
+    <string name="no_beers">Aucune bière trouvée</string>
+    <string name="add_to_favorites">Ajouter aux favoris</string>
+    <string name="remove_from_favorites">Retirer des favoris</string>
+    <string name="available">Disponible</string>
+    <string name="out_of_stock">Rupture de stock</string>
+    <string name="mark_as_empty">Marquer comme vide</string>
+    <string name="refill_barrels">Remplir les fûts</string>
+    <string name="description">Description</string>
+    <string name="food_pairing">Accords mets</string>
+    <string name="abv">Alcool</string>
+    <string name="ibu">IBU</string>
+    <string name="details">Détails</string>
+    <string name="srm">SRM</string>
+    <string name="released">Sortie</string>
+    <string name="serving_temperature">Température de service</string>
+    <string name="fermentation">Fermentation</string>
+    <string name="ingredients">Ingrédients</string>
+    <string name="recommended_glasses">Verres recommandés</string>
+    <string name="no_results">Aucune bière pour « %1$s »</string>
+    <string name="brewery_founded">%1$s · fondée en %2$d</string>
+    <string name="image_description">Image de %1$s</string>
+    <string name="no_image">Aucune image</string>
+    <string name="starting">Démarrage de Billion Beers</string>
+    <plurals name="beer_count">
+        <item quantity="one">%1$d bière</item>
+        <item quantity="other">%1$d bières</item>
+    </plurals>
+    <plurals name="end_list">
+        <item quantity="one">Fin de la liste · %1$d bière</item>
+        <item quantity="other">Fin de la liste · %1$d bières</item>
+    </plurals>
+    <plurals name="end_results">
+        <item quantity="one">Fin des résultats · %1$d bière</item>
+        <item quantity="other">Fin des résultats · %1$d bières</item>
+    </plurals>
+    <plurals name="result_count">
+        <item quantity="one">%1$d résultat</item>
+        <item quantity="other">%1$d résultats</item>
+    </plurals>
+</resources>

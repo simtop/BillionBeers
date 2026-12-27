@@ -28,7 +28,7 @@ import com.simtop.core.core.DefaultCoroutineDispatcherProvider
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
-class ExpandedDetailNavigationTest {
+class ExpandedDetailNavigationTest : CatalogLocaleTest("es") {
   @Test
   fun localizedDestinationsRemainSelectedInCompactAndMedium() =
     runSkikoComposeUiTest(size = Size(1200f, 900f)) {
@@ -37,16 +37,16 @@ class ExpandedDetailNavigationTest {
       assertSelectedDestination("Catálogo")
       onNodeWithText("Old Catálogo", useUnmergedTree = true).assertIsDisplayed()
       selectDestination("Favoritos")
-      onNodeWithText("Sin favoritos").assertIsDisplayed()
+      onNodeWithText("Aún no tienes cervezas favoritas").assertIsDisplayed()
       assertSelectedDestination("Favoritos")
       selectDestination("Filtros guardados")
-      onNodeWithText(fixture.strings.savedFilters.empty).assertIsDisplayed()
+      onNodeWithText("Aún no hay filtros guardados").assertIsDisplayed()
       assertSelectedDestination("Filtros guardados")
 
       runOnIdle { fixture.width.value = 700.dp }
       assertSelectedDestination("Filtros guardados")
       selectDestination("Favoritos")
-      onNodeWithText("Sin favoritos").assertIsDisplayed()
+      onNodeWithText("Aún no tienes cervezas favoritas").assertIsDisplayed()
       assertSelectedDestination("Favoritos")
       selectDestination("Catálogo")
       assertSelectedDestination("Catálogo")
@@ -60,10 +60,10 @@ class ExpandedDetailNavigationTest {
 
       assertSelectedDestination("Catálogo")
       selectDestination("Favoritos")
-      onNodeWithText("Sin favoritos").assertIsDisplayed()
+      onNodeWithText("Aún no tienes cervezas favoritas").assertIsDisplayed()
       assertSelectedDestination("Favoritos")
       selectDestination("Filtros guardados")
-      onNodeWithText(fixture.strings.savedFilters.empty).assertIsDisplayed()
+      onNodeWithText("Aún no hay filtros guardados").assertIsDisplayed()
       assertSelectedDestination("Filtros guardados")
       selectDestination("Catálogo")
       assertSelectedDestination("Catálogo")
@@ -90,7 +90,6 @@ class ExpandedDetailNavigationTest {
 private data class NavigationFixture(
   val width: MutableState<Dp>,
   val host: MutableState<SharedAppHost>,
-  val strings: SharedAppStrings,
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -106,17 +105,6 @@ private fun ComposeUiTest.showNavigationFixture(): NavigationFixture {
   val presets = FakeSavedFilterPresetsRepository()
   val dispatcher = DefaultCoroutineDispatcherProvider()
   val width = mutableStateOf(390.dp)
-  val base = savedFilterStrings("Rename", "Delete")
-  val strings =
-    base.copy(
-      chrome =
-        base.chrome.copy(
-          list = "Catálogo",
-          favorites = "Favoritos",
-          savedFilters = "Filtros guardados",
-        ),
-      favorites = base.favorites.copy(empty = "Sin favoritos"),
-    )
   val host =
     mutableStateOf(
       SharedAppHost(
@@ -141,13 +129,12 @@ private fun ComposeUiTest.showNavigationFixture(): NavigationFixture {
         savedFilterPresetsRepository = presets,
         pagerFactory = pagerFactory,
         coroutineDispatcher = dispatcher,
-        strings = strings,
         host = host.value,
       )
     }
   }
 
-  return NavigationFixture(width = width, host = host, strings = strings)
+  return NavigationFixture(width = width, host = host)
 }
 
 @OptIn(ExperimentalTestApi::class)

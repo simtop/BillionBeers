@@ -75,13 +75,12 @@ Android saved-filter labels and errors live in [feature resources](../feature/sa
 and [app resources](../app/src/main/res/), including English, French and Spanish. Dynamic-feature
 strings retain their separate owner in [presentation-utils](../presentation-utils/src/main/res/).
 
-The shared shell accepts `SharedAppStrings`; inspect each provider when a field or label changes:
-[DesktopShell](../desktop-app/src/main/kotlin/com/simtop/billionbeers/desktop/DesktopShell.kt),
-[IosLocalizedStrings](../ios-shared/src/iosMain/kotlin/com/simtop/billionbeers/iosshared/IosLocalizedStrings.ios.kt),
-and [WebMain](../web-app/src/wasmJsMain/kotlin/com/simtop/billionbeers/web/WebMain.kt).
-Other Web shared-resource strings live in [composeResources](../web-app/src/commonMain/composeResources/).
-Compile-time providers and literal test labels are not proof of runtime resource loading or
-accessibility on every host.
+Desktop, iOS and Web use the shared [catalog resources](../shared/app/src/commonMain/composeResources/)
+and [onboarding resources](../shared/presentation/src/commonMain/composeResources/).
+Update the default, Spanish and French XML files together. Use generated resource IDs,
+numbered placeholders and plural resources. Keep Web-specific copy in
+[Web resources](../web-app/src/commonMain/composeResources/). Verify resource loading
+and accessibility on the affected hosts, including [WebMain](../web-app/src/wasmJsMain/kotlin/com/simtop/billionbeers/web/WebMain.kt).
 
 If a change affects navigation, inspect the Android host above and the shared event consumer in
 `WebMain`, [WebRoutes](../web-app/src/commonMain/kotlin/com/simtop/billionbeers/web/WebRoutes.kt)

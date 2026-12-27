@@ -43,28 +43,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import com.simtop.billionbeers.domain.models.Beer
-import com.simtop.billionbeers.shared.app.SharedAppChromeStrings
-import com.simtop.billionbeers.shared.app.SharedAppFavoritesStrings
 import com.simtop.billionbeers.shared.app.SharedAppHost
-import com.simtop.billionbeers.shared.app.SharedAppListStrings
 import com.simtop.billionbeers.shared.app.SharedAppNavigationEvent
 import com.simtop.billionbeers.shared.app.SharedAppNavigationRequest
-import com.simtop.billionbeers.shared.app.SharedAppSavedFilterActionStrings
-import com.simtop.billionbeers.shared.app.SharedAppSavedFiltersStrings
-import com.simtop.billionbeers.shared.app.SharedAppSearchStrings
 import com.simtop.billionbeers.shared.app.SharedAppShell
-import com.simtop.billionbeers.shared.app.SharedAppStrings
-import com.simtop.billionbeers.shared.app.formatCount
-import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
-import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
+import com.simtop.billionbeers.shared.app.catalogRowLabels
+import com.simtop.billionbeers.shared.app.loadErrorText
+import com.simtop.billionbeers.shared.app.missingImageText
+import com.simtop.billionbeers.shared.app.retryText
+import com.simtop.billionbeers.shared.app.startingText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
-import com.simtop.billionbeers.shared.beerdetail.formatServingTemperatureRange
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
-import com.simtop.billionbeers.shared.presentation.BeerListItemLabels
 import com.simtop.billionbeers.shared.presentation.SharedBackIcon
 import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
 import com.simtop.core.core.CommonUiState
@@ -174,7 +167,7 @@ private fun rememberDocumentVisible(): Boolean {
 @Composable
 private fun WebStartupLoading() {
   Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-    BrandText("Starting Billion Beers")
+    BrandText(startingText())
   }
 }
 
@@ -186,7 +179,7 @@ private fun WebStartupFailure(message: String, retry: () -> Unit) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       BrandText(message)
-      BrandButton(onClick = retry) { BrandText("Retry") }
+      BrandButton(onClick = retry) { BrandText(retryText()) }
     }
   }
 }
@@ -356,7 +349,6 @@ private fun WebShell(runtime: WebDataRuntime, session: WebRouteSession) {
         savedFilterPresetsRepository = runtime.savedFilterPresetsRepository,
         pagerFactory = pagerFactory,
         coroutineDispatcher = coroutineDispatcher,
-        strings = webStrings,
         initialRoute = current.route,
         host =
           webHost(runtime, session)
@@ -368,6 +360,7 @@ private fun WebShell(runtime: WebDataRuntime, session: WebRouteSession) {
 
 private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
   SharedAppHost(
+    formatMetric = { formatWebMetric(it, window.navigator.language) },
     beerRow = { beer, onClick -> WebBeerRow(runtime, beer, onClick) },
     errorContent = { state, retry -> WebError(state, retry) },
     backIcon = { description -> SharedBackIcon(description) },
@@ -401,17 +394,18 @@ private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
 
 @Composable
 private fun WebBeerRow(runtime: WebDataRuntime, beer: Beer, onClick: () -> Unit) {
-  val availability = if (beer.availability) "Available" else "Out of stock"
+  val language = window.navigator.language
+  val labels =
+    catalogRowLabels(
+      formatWebMetric(beer.abv, language),
+      formatWebMetric(beer.ibu, language),
+      beer.availability,
+    )
   SharedBeerListItem(
-    modifier = Modifier.semantics { contentDescription = "${beer.name}. $availability" },
+    modifier = Modifier.semantics { contentDescription = "${beer.name}. ${labels.availability}" },
     titleMaxLines = Int.MAX_VALUE,
     beer = beer,
-    labels =
-      BeerListItemLabels(
-        abv = "ABV: ${beer.abv}%",
-        ibu = "IBU: ${beer.ibu}",
-        availability = availability,
-      ),
+    labels = labels,
     onClick = onClick,
     imageContent = { modifier ->
       WebImage(
@@ -466,7 +460,7 @@ private fun WebImagePlaceholder(description: String?, modifier: Modifier) {
     },
     contentAlignment = Alignment.Center,
   ) {
-    BrandText("Beer", style = BillionBeersTheme.typography.headlineMedium)
+    BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
   }
 }
 
@@ -477,102 +471,8 @@ private fun WebError(state: CommonUiState.Error, retry: () -> Unit) {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      BrandText(state.message ?: "Unable to load beers")
-      BrandButton(onClick = retry) { BrandText("Retry") }
+      BrandText(state.message ?: loadErrorText())
+      BrandButton(onClick = retry) { BrandText(retryText()) }
     }
   }
 }
-
-private val webStrings =
-  SharedAppStrings(
-    chrome =
-      SharedAppChromeStrings(
-        appTitle = "Billion Beers",
-        back = "Back",
-        list = "Catalog",
-        favorites = "Favorites",
-        search = "Search",
-        browse = "Browse",
-        savedFilters = "Saved filters",
-        error = "Unable to load beers",
-      ),
-    list =
-      SharedAppListStrings(
-        loadMoreFailed = "More beers could not be loaded",
-        retry = "Retry",
-        endOfList = { count -> "End of list · ${formatCount(count, "beer", "beers")}" },
-      ),
-    favorites =
-      SharedAppFavoritesStrings(empty = "No favorite beers yet", error = "Unable to load beers"),
-    search =
-      SharedAppSearchStrings(
-        hint = "Search beers",
-        styleFilter = "Styles",
-        allStyles = "All styles",
-        clearStyle = "Clear style",
-        clearFilters = "Clear filters",
-        prompt = "Type at least two characters to search",
-        noResults = { term -> "No beers found for \"$term\"" },
-        resultCount = { count -> formatCount(count, "result", "results") },
-        loadMoreFailed = "More beers could not be loaded",
-        retry = "Retry",
-        endOfList = { count -> "End of results · ${formatCount(count, "beer", "beers")}" },
-      ),
-    savedFilters =
-      SharedAppSavedFiltersStrings(
-        empty = "No saved filters yet",
-        loadFailed = "Could not load saved filters. Retrying.",
-        name = "Filter name",
-        rename = "Rename",
-        delete = "Delete",
-      ),
-    savedFilterActions =
-      SharedAppSavedFilterActionStrings(
-        saveFilter = "Save",
-        filterPresetLimitReached =
-          "You can save up to 10 filters. Delete one before saving another.",
-        saveFilterFailed = "The filter could not be saved.",
-        mutateFilterFailed = "This saved filter could not be changed. Try again.",
-      ),
-    browseStrings =
-      BrowseStrings(
-        back = "Back",
-        title = "Browse",
-        stylesTab = "Styles",
-        breweriesTab = "Breweries",
-        emptyState = "Nothing to browse",
-        noBeers = "No beers found",
-        retry = "Retry",
-        loadMoreFailed = "More beers could not be loaded",
-        breweryFounded = { country, year -> "$country · founded $year" },
-        beersCount = { count -> formatCount(count, "beer", "beers") },
-        endOfList = { count -> "End of list · ${formatCount(count, "beer", "beers")}" },
-      ),
-    detailStrings =
-      BeerDetailStrings(
-        back = "Back",
-        imageDescription = { name -> "$name image" },
-        addToFavorites = "Add to favorites",
-        removeFromFavorites = "Remove from favorites",
-        available = "Available",
-        outOfStock = "Out of stock",
-        markAsEmpty = "Mark as empty",
-        refillBarrels = "Refill barrels",
-        styleAndBrewery = { style, brewery -> "$style · $brewery" },
-        description = "Description",
-        foodPairing = "Food pairing",
-        abv = "ABV",
-        ibu = "IBU",
-        details = "Details",
-        srm = "SRM",
-        released = "Released",
-        servingTemperature = "Serving temperature",
-        servingTemperatureValue = { minTemperature, maxTemperature ->
-          formatServingTemperatureRange(minTemperature, maxTemperature)
-        },
-        metricValue = { value -> formatWebMetric(value, window.navigator.language) },
-        fermentation = "Fermentation",
-        ingredients = "Ingredients",
-        recommendedGlasses = "Recommended glasses",
-      ),
-  )

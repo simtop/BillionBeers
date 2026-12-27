@@ -15,7 +15,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +30,18 @@ import kotlinx.coroutines.cancel
 
 @OptIn(ExperimentalTestApi::class)
 class SharedOnboardingHostTest {
+  private val original = Locale.getDefault()
+
+  @BeforeTest
+  fun english() {
+    Locale.setDefault(Locale.ENGLISH)
+  }
+
+  @AfterTest
+  fun restore() {
+    Locale.setDefault(original)
+  }
+
   @Test
   fun delayedReadGatesWelcomeThenCompletionSurvivesANewController() =
     runSkikoComposeUiTest(size = Size(390f, 844f)) {
@@ -34,28 +49,28 @@ class SharedOnboardingHostTest {
       val read = CompletableDeferred<Set<String>>()
       val store = TestStore(read)
       var controller by mutableStateOf(OnboardingController(store, scope))
-      val strings = OnboardingStrings.forLanguage("en")
+      val headline = "Find your next favorite."
       try {
         setContent {
           BillionBeersTheme(darkTheme = false) {
-            SharedOnboardingHost(controller, welcome = { SharedWelcomeScreen(strings, it) }) {
+            SharedOnboardingHost(controller, welcome = { SharedWelcomeScreen(it) }) {
               Text("Catalog")
             }
           }
         }
-        onNodeWithText(strings.headline).assertDoesNotExist()
+        onNodeWithText(headline).assertDoesNotExist()
         onNodeWithText("Catalog").assertDoesNotExist()
         runOnIdle { read.complete(emptySet()) }
-        onNodeWithText(strings.headline).assertIsDisplayed()
+        onNodeWithText(headline).assertIsDisplayed()
         val file = File("build/qa/onboarding-phone.png").apply { parentFile.mkdirs() }
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
-        onNodeWithText(strings.next).performClick()
-        onNodeWithText(strings.collectionHeadline).assertIsDisplayed()
-        onNodeWithText(strings.explore).performClick()
+        onNodeWithText("Next").performClick()
+        onNodeWithText("Build your own collection.").assertIsDisplayed()
+        onNodeWithText("Explore beers").performClick()
         onNodeWithText("Catalog").assertIsDisplayed()
         runOnIdle { controller = OnboardingController(store, scope) }
         onNodeWithText("Catalog").assertIsDisplayed()
-        onNodeWithText(strings.headline).assertDoesNotExist()
+        onNodeWithText(headline).assertDoesNotExist()
         assertEquals(setOf("welcome"), store.saved)
       } finally {
         scope.cancel()
@@ -70,14 +85,15 @@ class SharedOnboardingHostTest {
       val store = TestStore(read)
       val controller = OnboardingController(store, scope)
       var bypass by mutableStateOf(true)
-      val strings = OnboardingStrings.forLanguage("fr")
+      Locale.setDefault(Locale.FRENCH)
+      val headline = "Trouvez votre prochain coup de cœur."
       try {
         setContent {
           BillionBeersTheme(darkTheme = false) {
             SharedOnboardingHost(
               controller,
               bypassWelcome = bypass,
-              welcome = { SharedWelcomeScreen(strings, it) },
+              welcome = { SharedWelcomeScreen(it) },
             ) {
               Text(
                 if (LocalOnboardingHints.current == null) "Link without hints"
@@ -93,7 +109,7 @@ class SharedOnboardingHostTest {
           checkNotNull(controller.state.value).isComplete(OnboardingIntroductions.welcome)
         )
         runOnIdle { bypass = false }
-        onNodeWithText(strings.headline).assertIsDisplayed()
+        onNodeWithText(headline).assertIsDisplayed()
         val file = File("build/qa/onboarding-wide-fr.png").apply { parentFile.mkdirs() }
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
         assertEquals(emptySet(), store.saved)

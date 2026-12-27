@@ -43,7 +43,11 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
-import com.simtop.billionbeers.shared.app.SharedAppStrings
+import com.simtop.billionbeers.shared.app.catalogRowLabels
+import com.simtop.billionbeers.shared.app.loadErrorText
+import com.simtop.billionbeers.shared.app.missingImageText
+import com.simtop.billionbeers.shared.app.retryText
+import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
 import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
@@ -51,7 +55,6 @@ import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.OnboardingController
-import com.simtop.billionbeers.shared.presentation.OnboardingStrings
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.contract.PortableRoute
@@ -69,13 +72,12 @@ public class IosAppSession(languageCode: String = "en") {
     IosDataRuntime.open(
       IosDataConfig(apiBaseUrl = DEFAULT_IOS_API_BASE_URL, languageCode = languageCode)
     )
-  private val strings = IosLocalizedStrings.forLanguage(languageCode)
+  private val decimalSeparator = if (iosLanguage(languageCode) in setOf("fr", "es")) ',' else '.'
   private val routeRequests = IosRouteRequestBuffer()
   private val scope = CoroutineScope(SupervisorJob() + runtime.coroutineDispatcherProvider.main)
   private val onboardingScope =
     CoroutineScope(SupervisorJob() + runtime.coroutineDispatcherProvider.main)
   private val onboarding = OnboardingController(IosOnboardingStore(), onboardingScope)
-  private val onboardingStrings = OnboardingStrings.forLanguage(languageCode)
   private var bypassWelcome by mutableStateOf(false)
   private var closed = false
   private val deepLinkDelivery =
@@ -95,11 +97,11 @@ public class IosAppSession(languageCode: String = "en") {
   public val viewController: UIViewController = ComposeUIViewController {
     IosShell(
       runtime,
-      strings,
-      iosHost(runtime, isSystemInDarkTheme(), routeRequests.routes, strings)
+      iosHost(runtime, isSystemInDarkTheme(), routeRequests.routes) {
+          formatBeerMetric(it, decimalSeparator)
+        }
         .copy(
           onboarding = onboarding,
-          onboardingStrings = onboardingStrings,
           bypassWelcome = bypassWelcome,
         ),
     )
@@ -125,7 +127,6 @@ public class IosAppSession(languageCode: String = "en") {
 @Composable
 private fun IosShell(
   runtime: IosDataRuntime,
-  strings: com.simtop.billionbeers.shared.app.SharedAppStrings,
   host: SharedAppHost,
 ) {
   // Graph getters for the pager factory and dispatchers are unscoped. Keep the identities stable
@@ -138,7 +139,6 @@ private fun IosShell(
     savedFilterPresetsRepository = runtime.savedFilterPresetsRepository,
     pagerFactory = pagerFactory,
     coroutineDispatcher = coroutineDispatcher,
-    strings = strings,
     host = host,
   )
 }
@@ -147,20 +147,20 @@ private fun iosHost(
   runtime: IosDataRuntime,
   darkTheme: Boolean,
   routeRequests: kotlinx.coroutines.flow.Flow<PortableRoute>,
-  strings: SharedAppStrings,
+  formatMetric: (Double) -> String,
 ) =
   SharedAppHost(
+    formatMetric = formatMetric,
     beerRow = { beer, onClick ->
       IosBeerRow(
         runtime,
         beer,
         onClick,
-        strings.detailStrings.available,
-        strings.detailStrings.outOfStock,
+        formatMetric,
       )
     },
     errorContent = { state, retry ->
-      IosError(state, retry, strings.list.retry, strings.chrome.error)
+      IosError(state, retry, retryText(), loadErrorText())
     },
     backIcon = { contentDescription ->
       BrandIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = contentDescription)
@@ -196,10 +196,10 @@ private fun IosBeerRow(
   runtime: IosDataRuntime,
   beer: Beer,
   onClick: () -> Unit,
-  availableText: String,
-  unavailableText: String,
+  formatMetric: (Double) -> String,
 ) {
-  val availability = if (beer.availability) availableText else unavailableText
+  val labels = catalogRowLabels(formatMetric(beer.abv), formatMetric(beer.ibu), beer.availability)
+  val availability = labels.availability
   BrandCard(
     modifier =
       Modifier.fillMaxWidth()
@@ -226,7 +226,7 @@ private fun IosBeerRow(
         if (beer.tagline.isNotBlank())
           BrandText(beer.tagline, style = BillionBeersTheme.typography.bodyMedium)
         BrandText(
-          "ABV ${beer.abv}% · IBU ${beer.ibu}",
+          "${labels.abv} · ${labels.ibu}",
           style = BillionBeersTheme.typography.labelMedium,
           color = BillionBeersTheme.colorScheme.onSurfaceVariant,
         )
@@ -281,7 +281,7 @@ private fun IosImagePlaceholder(description: String?, modifier: Modifier) {
       },
     contentAlignment = Alignment.Center,
   ) {
-    BrandText("Beer", style = BillionBeersTheme.typography.headlineMedium)
+    BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
   }
 }
 
