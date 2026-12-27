@@ -32,6 +32,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import billionbeers.shared.app.generated.resources.Res
+import billionbeers.shared.app.generated.resources.all_styles
+import billionbeers.shared.app.generated.resources.back
+import billionbeers.shared.app.generated.resources.browse
+import billionbeers.shared.app.generated.resources.catalog
+import billionbeers.shared.app.generated.resources.clear_filters
+import billionbeers.shared.app.generated.resources.clear_style
+import billionbeers.shared.app.generated.resources.end_list
+import billionbeers.shared.app.generated.resources.end_results
+import billionbeers.shared.app.generated.resources.favorites
+import billionbeers.shared.app.generated.resources.favorites_empty
+import billionbeers.shared.app.generated.resources.filter_name
+import billionbeers.shared.app.generated.resources.filter_preset_limit_reached
+import billionbeers.shared.app.generated.resources.load_error
+import billionbeers.shared.app.generated.resources.load_more_failed
+import billionbeers.shared.app.generated.resources.mutate_filter_failed
+import billionbeers.shared.app.generated.resources.no_results
+import billionbeers.shared.app.generated.resources.result_count
+import billionbeers.shared.app.generated.resources.retry
+import billionbeers.shared.app.generated.resources.save_filter
+import billionbeers.shared.app.generated.resources.save_filter_failed
+import billionbeers.shared.app.generated.resources.saved_filters
+import billionbeers.shared.app.generated.resources.search
+import billionbeers.shared.app.generated.resources.search_hint
+import billionbeers.shared.app.generated.resources.search_prompt
+import billionbeers.shared.app.generated.resources.style_filter
 import com.simtop.billionbeers.domain.errors.MutateFilterPresetError
 import com.simtop.billionbeers.domain.errors.SaveFilterPresetError
 import com.simtop.billionbeers.domain.models.Beer
@@ -42,12 +68,10 @@ import com.simtop.billionbeers.domain.repositories.BeersPagerFactory
 import com.simtop.billionbeers.domain.repositories.BeersRepository
 import com.simtop.billionbeers.domain.repositories.SavedFilterPresetsRepository
 import com.simtop.billionbeers.domain.usecases.SaveFilterPresetUseCase
-import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
 import com.simtop.billionbeers.shared.beerbrowse.SharedBrowseBeersContent
 import com.simtop.billionbeers.shared.beerbrowse.SharedBrowseHomeContent
 import com.simtop.billionbeers.shared.beerdetail.BeerDetailError
 import com.simtop.billionbeers.shared.beerdetail.BeerDetailEvent
-import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailLoadError
 import com.simtop.billionbeers.shared.beersearch.BeersSearchStyleFilter
@@ -73,11 +97,12 @@ import com.simtop.billionbeers.shared.presentation.FilterPresetFormLabels
 import com.simtop.billionbeers.shared.presentation.LocalOnboardingHints
 import com.simtop.billionbeers.shared.presentation.OnboardingController
 import com.simtop.billionbeers.shared.presentation.OnboardingIntroductions
-import com.simtop.billionbeers.shared.presentation.OnboardingStrings
 import com.simtop.billionbeers.shared.presentation.SharedFilterPresetForm
 import com.simtop.billionbeers.shared.presentation.SharedIntroductionHint
 import com.simtop.billionbeers.shared.presentation.SharedOnboardingHost
 import com.simtop.billionbeers.shared.presentation.SharedWelcomeScreen
+import com.simtop.billionbeers.shared.presentation.dismissHintText
+import com.simtop.billionbeers.shared.presentation.favoriteHintText
 import com.simtop.core.core.CommonUiErrorKey
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.CoroutineDispatcherProvider
@@ -90,80 +115,14 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 private data class SharedAppNavigationDestination(
   val route: PortableRoute,
   val label: String,
   val icon: @Composable (String) -> Unit,
-)
-
-/** Shared shell chrome copy, registered once by each platform host. */
-data class SharedAppChromeStrings(
-  val appTitle: String,
-  val back: String,
-  val list: String,
-  val favorites: String,
-  val search: String,
-  val browse: String,
-  val savedFilters: String,
-  val error: String,
-)
-
-/** Copy used by the catalog destination and its paging footer. */
-data class SharedAppListStrings(
-  val loadMoreFailed: String,
-  val retry: String,
-  val endOfList: @Composable (Int) -> String,
-)
-
-/** Copy used by the search destination and its paging footer. */
-data class SharedAppSearchStrings(
-  val hint: String,
-  val styleFilter: String,
-  val allStyles: String,
-  val clearStyle: String,
-  val clearFilters: String,
-  val prompt: String,
-  val noResults: @Composable (String) -> String,
-  val resultCount: @Composable (Int) -> String,
-  val loadMoreFailed: String,
-  val retry: String,
-  val endOfList: @Composable (Int) -> String,
-)
-
-/** Copy used by the favorites destination. */
-data class SharedAppFavoritesStrings(
-  val empty: String,
-  val error: String,
-)
-
-/** Copy supplied to the saved-filters destination. */
-data class SharedAppSavedFiltersStrings(
-  val empty: String,
-  val loadFailed: String,
-  val name: String,
-  val rename: String,
-  val delete: String,
-)
-
-/** Copy used by save/rename actions shared by the saved-filters destination and other screens. */
-data class SharedAppSavedFilterActionStrings(
-  val saveFilter: String,
-  val filterPresetLimitReached: String,
-  val saveFilterFailed: String,
-  val mutateFilterFailed: String,
-)
-
-/** Destination-scoped host copy grouped by the screen that owns each string set. */
-data class SharedAppStrings(
-  val chrome: SharedAppChromeStrings,
-  val list: SharedAppListStrings,
-  val favorites: SharedAppFavoritesStrings,
-  val search: SharedAppSearchStrings,
-  val savedFilters: SharedAppSavedFiltersStrings,
-  val savedFilterActions: SharedAppSavedFilterActionStrings,
-  val browseStrings: BrowseStrings,
-  val detailStrings: BeerDetailStrings,
 )
 
 sealed interface SharedAppNavigationEvent {
@@ -193,7 +152,7 @@ data class SharedAppHost(
   val savedFiltersNavigationIcon: @Composable (String) -> Unit = {},
   val imageContent: @Composable (String, String?, Modifier) -> Unit,
   val onboarding: OnboardingController? = null,
-  val onboardingStrings: OnboardingStrings = OnboardingStrings.forLanguage("en"),
+  val formatMetric: (Double) -> String = { it.toString() },
   val bypassWelcome: Boolean = false,
   val detailAnimationsDisabled: Boolean = false,
   val detailTitleTextStyle: @Composable () -> TextStyle? = { null },
@@ -215,7 +174,6 @@ fun SharedAppShell(
   savedFilterPresetsRepository: SavedFilterPresetsRepository,
   pagerFactory: BeersPagerFactory,
   coroutineDispatcher: CoroutineDispatcherProvider,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   modifier: Modifier = Modifier,
   initialRoute: PortableRoute = PortableRoute.BeersList,
@@ -229,7 +187,6 @@ fun SharedAppShell(
         savedFilterPresetsRepository,
         pagerFactory,
         coroutineDispatcher,
-        strings,
         host,
         modifier,
         initialRoute,
@@ -242,7 +199,7 @@ fun SharedAppShell(
       SharedOnboardingHost(
         controller = onboarding,
         bypassWelcome = host.bypassWelcome,
-        welcome = { onComplete -> SharedWelcomeScreen(host.onboardingStrings, onComplete) },
+        welcome = { onComplete -> SharedWelcomeScreen(onComplete) },
         content = content,
       )
   }
@@ -256,7 +213,6 @@ private fun SharedAppContent(
   savedFilterPresetsRepository: SavedFilterPresetsRepository,
   pagerFactory: BeersPagerFactory,
   coroutineDispatcher: CoroutineDispatcherProvider,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   modifier: Modifier = Modifier,
   initialRoute: PortableRoute = PortableRoute.BeersList,
@@ -305,7 +261,7 @@ private fun SharedAppContent(
   val entry = navigation.current
   val route = entry.route
   val canGoBack = navigation.entries.size > 1 || route is PortableRoute.BeersSearch
-  var message by remember(entry) { mutableStateOf<String?>(null) }
+  var message by remember(entry) { mutableStateOf<StringResource?>(null) }
   LaunchedEffect(message) {
     if (message != null) {
       delay(4_000L)
@@ -329,9 +285,8 @@ private fun SharedAppContent(
       is Either.Left -> {
         when (result.value) {
           SaveFilterPresetError.InvalidName -> Unit
-          SaveFilterPresetError.CapacityReached ->
-            message = strings.savedFilterActions.filterPresetLimitReached
-          is SaveFilterPresetError.Unknown -> message = strings.savedFilterActions.saveFilterFailed
+          SaveFilterPresetError.CapacityReached -> message = Res.string.filter_preset_limit_reached
+          is SaveFilterPresetError.Unknown -> message = Res.string.save_filter_failed
         }
         false
       }
@@ -346,17 +301,17 @@ private fun SharedAppContent(
       listOf(
         SharedAppNavigationDestination(
           route = PortableRoute.BeersList,
-          label = strings.chrome.list,
+          label = stringResource(Res.string.catalog),
           icon = host.catalogNavigationIcon,
         ),
         SharedAppNavigationDestination(
           route = PortableRoute.Favorites,
-          label = strings.chrome.favorites,
+          label = stringResource(Res.string.favorites),
           icon = host.favoritesNavigationIcon,
         ),
         SharedAppNavigationDestination(
           route = PortableRoute.SavedFilterPresets,
-          label = strings.chrome.savedFilters,
+          label = stringResource(Res.string.saved_filters),
           icon = host.savedFiltersNavigationIcon,
         ),
       )
@@ -373,17 +328,18 @@ private fun SharedAppContent(
           ShellTopBar(
             title =
               when (route) {
-                PortableRoute.BeersList -> strings.chrome.list
-                PortableRoute.Favorites -> strings.chrome.favorites
-                PortableRoute.BeersSearch -> strings.chrome.search
+                PortableRoute.BeersList -> stringResource(Res.string.catalog)
+                PortableRoute.Favorites -> stringResource(Res.string.favorites)
+                PortableRoute.BeersSearch -> stringResource(Res.string.search)
                 PortableRoute.SavedFilterPresets ->
-                  (entry as? SavedFilterResultsEntry)?.preset?.name ?: strings.chrome.savedFilters
-                PortableRoute.BeerBrowse -> strings.chrome.browse
+                  (entry as? SavedFilterResultsEntry)?.preset?.name
+                    ?: stringResource(Res.string.saved_filters)
+                PortableRoute.BeerBrowse -> stringResource(Res.string.browse)
                 is PortableRoute.BeerBrowseSelection -> route.category.name
                 is PortableRoute.BeerDetail -> route.beerId
               },
             showBack = canGoBack,
-            back = strings.chrome.back,
+            back = stringResource(Res.string.back),
             backIcon = host.backIcon,
             onBack = ::pop,
           )
@@ -393,7 +349,7 @@ private fun SharedAppContent(
         Column {
           message?.let { currentMessage ->
             Box(Modifier.fillMaxWidth().padding(16.dp).testTag("shell_message")) {
-              host.messageContent(currentMessage)
+              host.messageContent(stringResource(currentMessage))
             }
           }
           if (showNavigation && !showNavigationRail) {
@@ -421,7 +377,6 @@ private fun SharedAppContent(
             ExpandedCatalogDetail(
               catalog = expandedCatalogDetail.catalog,
               detail = expandedCatalogDetail.detail,
-              strings = strings,
               host = host,
               onBeerClick = { navigation.selectDetail(it.id) },
               onSearch = { navigate(PortableRoute.BeersSearch) },
@@ -436,7 +391,6 @@ private fun SharedAppContent(
               is ListEntry ->
                 ListDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBeerClick = { navigate(PortableRoute.BeerDetail(it.id)) },
                   onSearch = { navigate(PortableRoute.BeersSearch) },
@@ -446,21 +400,19 @@ private fun SharedAppContent(
               is FavoritesEntry ->
                 FavoritesDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBeerClick = { navigate(PortableRoute.BeerDetail(it.id)) },
                 )
               is SavedFiltersEntry ->
                 SavedFiltersDestination(
                   entry = entry,
-                  strings = strings,
                   onApply = ::applyPreset,
                   onRename = { preset, name ->
                     when (val result = entry.rename(preset.id, name)) {
                       is Either.Right -> true
                       is Either.Left -> {
                         if (result.value is MutateFilterPresetError.Unknown) {
-                          message = strings.savedFilterActions.mutateFilterFailed
+                          message = Res.string.mutate_filter_failed
                         }
                         false
                       }
@@ -468,14 +420,13 @@ private fun SharedAppContent(
                   },
                   onDelete = { preset ->
                     val succeeded = entry.delete(preset.id) is Either.Right
-                    if (!succeeded) message = strings.savedFilterActions.mutateFilterFailed
+                    if (!succeeded) message = Res.string.mutate_filter_failed
                     succeeded
                   },
                 )
               is SearchEntry ->
                 SearchDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBeerClick = { navigate(PortableRoute.BeerDetail(it.id)) },
                   onSaveQuery = { name ->
@@ -485,7 +436,6 @@ private fun SharedAppContent(
               is BrowseHomeEntry ->
                 BrowseHomeDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onSelection = navigation::selectBrowse,
                   onBack = ::pop,
@@ -493,7 +443,6 @@ private fun SharedAppContent(
               is BrowseBeersEntry ->
                 BrowseBeersDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBack = ::pop,
                   onBeerClick = { navigate(PortableRoute.BeerDetail(it.id)) },
@@ -502,7 +451,6 @@ private fun SharedAppContent(
               is SavedFilterResultsEntry ->
                 SavedFilterResultsDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBack = ::pop,
                   onBeerClick = { navigate(PortableRoute.BeerDetail(it.id)) },
@@ -510,7 +458,6 @@ private fun SharedAppContent(
               is DetailEntry ->
                 DetailDestination(
                   entry = entry,
-                  strings = strings,
                   host = host,
                   onBack = ::pop,
                   animationsDisabled = host.detailAnimationsDisabled,
@@ -593,7 +540,6 @@ private fun ShellTopBar(
 private fun ExpandedCatalogDetail(
   catalog: ListEntry,
   detail: DetailEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBeerClick: (Beer) -> Unit,
   onSearch: () -> Unit,
@@ -601,14 +547,13 @@ private fun ExpandedCatalogDetail(
   onSaveQuery: suspend (String) -> Boolean,
   onBack: () -> Unit,
   animationsDisabled: Boolean,
-  onMessage: (String) -> Unit,
+  onMessage: (StringResource) -> Unit,
 ) {
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Row(modifier = Modifier.fillMaxWidth().fillMaxHeight().widthIn(max = 1440.dp)) {
       Box(modifier = Modifier.weight(0.42f).fillMaxHeight()) {
         ListDestination(
           entry = catalog,
-          strings = strings,
           host = host,
           onBeerClick = onBeerClick,
           onSearch = onSearch,
@@ -625,7 +570,6 @@ private fun ExpandedCatalogDetail(
       Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
         DetailDestination(
           entry = detail,
-          strings = strings,
           host = host,
           onBack = onBack,
           showBackButton = false,
@@ -640,7 +584,6 @@ private fun ExpandedCatalogDetail(
 @Composable
 private fun ListDestination(
   entry: ListEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBeerClick: (Beer) -> Unit,
   onSearch: () -> Unit,
@@ -658,10 +601,12 @@ private fun ListDestination(
           host.errorContent(CommonUiState.Error(errorKey = CommonUiErrorKey.NoBeersFound), retry)
         },
         errorContent = host.errorContent,
-        loadMoreFailedText = strings.list.loadMoreFailed,
-        retryText = strings.list.retry,
+        loadMoreFailedText = stringResource(Res.string.load_more_failed),
+        retryText = stringResource(Res.string.retry),
         endOfListText =
-          strings.list.endOfList((viewState as? CommonUiState.Success)?.data?.items?.size ?: 0),
+          ((viewState as? CommonUiState.Success)?.data?.items?.size ?: 0).let {
+            pluralStringResource(Res.plurals.end_list, it, it)
+          },
         onScrollToBottom = entry.viewModel::onScrollToBottom,
         onRefresh = entry.viewModel::refresh,
         onRetry = entry.viewModel::refresh,
@@ -669,22 +614,21 @@ private fun ListDestination(
         listState = entry.listState,
       )
     }
-    ShellActions(strings, onSearch, onBrowse, onSaveQuery)
+    ShellActions(onSearch, onBrowse, onSaveQuery)
   }
 }
 
 @Composable
 private fun FavoritesDestination(
   entry: FavoritesEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBeerClick: (Beer) -> Unit,
 ) {
   val viewState by entry.viewModel.viewState.collectAsStateWithLifecycle()
   SharedFavoritesContent(
     viewState = viewState,
-    emptyText = strings.favorites.empty,
-    errorText = strings.favorites.error,
+    emptyText = stringResource(Res.string.favorites_empty),
+    errorText = stringResource(Res.string.load_error),
     beerRow = { beer -> host.beerRow(beer) { onBeerClick(beer) } },
     listState = entry.listState,
   )
@@ -693,7 +637,6 @@ private fun FavoritesDestination(
 @Composable
 private fun SearchDestination(
   entry: SearchEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBeerClick: (Beer) -> Unit,
   onSaveQuery: suspend (String) -> Boolean,
@@ -709,7 +652,7 @@ private fun SearchDestination(
     BrandOutlinedTextField(
       value = query,
       onValueChange = entry.viewModel::onQueryChange,
-      label = { BrandText(strings.search.hint) },
+      label = { BrandText(stringResource(Res.string.search_hint)) },
       singleLine = true,
       modifier = Modifier.fillMaxWidth().padding(12.dp),
     )
@@ -720,21 +663,20 @@ private fun SearchDestination(
       BeersSearchStyleFilter(
         styles = styles,
         selectedStyle = selectedStyle,
-        styleLabel = strings.search.styleFilter,
-        allStylesLabel = strings.search.allStyles,
-        clearStyleLabel = strings.search.clearStyle,
-        retryLabel = strings.search.retry,
+        styleLabel = stringResource(Res.string.style_filter),
+        allStylesLabel = stringResource(Res.string.all_styles),
+        clearStyleLabel = stringResource(Res.string.clear_style),
+        retryLabel = stringResource(Res.string.retry),
         onStyleChange = entry.viewModel::onStyleSelected,
         onRetryStyles = entry.viewModel::retryStyles,
       )
       if (activeQuery.hasSearchCriteria()) {
         BrandTextButton(onClick = entry.viewModel::onResetFilters) {
-          BrandText(strings.search.clearFilters)
+          BrandText(stringResource(Res.string.clear_filters))
         }
       }
     }
     SaveFilterForm(
-      strings = strings,
       onSaveQuery = onSaveQuery,
       modifier = Modifier.padding(horizontal = 12.dp),
       enabled = activeQuery.hasSearchCriteria(),
@@ -745,15 +687,18 @@ private fun SearchDestination(
         query = query,
         beerRow = { beer -> host.beerRow(beer) { onBeerClick(beer) } },
         loadingContent = { LoadingContent() },
-        emptyContent = { ShellHint(strings.search.prompt) },
-        noResultsContent = { ShellHint(strings.search.noResults(it)) },
+        emptyContent = { ShellHint(stringResource(Res.string.search_prompt)) },
+        noResultsContent = { ShellHint(stringResource(Res.string.no_results, it)) },
         errorContent = host.errorContent,
         resultCountContent = {
-          BrandText(strings.search.resultCount(it), modifier = Modifier.padding(12.dp))
+          BrandText(
+            pluralStringResource(Res.plurals.result_count, it, it),
+            modifier = Modifier.padding(12.dp),
+          )
         },
-        loadMoreFailedText = strings.search.loadMoreFailed,
-        retryText = strings.search.retry,
-        endOfListText = strings.search.endOfList(count),
+        loadMoreFailedText = stringResource(Res.string.load_more_failed),
+        retryText = stringResource(Res.string.retry),
+        endOfListText = pluralStringResource(Res.plurals.end_results, count, count),
         onScrollToBottom = entry.viewModel::onScrollToBottom,
         onRetryLoadMore = entry.viewModel::onRetryLoadMore,
         onRetrySearch = entry.viewModel::onRetrySearch,
@@ -767,7 +712,6 @@ private fun SearchDestination(
 @Composable
 private fun BrowseHomeDestination(
   entry: BrowseHomeEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onSelection: (BrowseSelection) -> Unit,
   onBack: () -> Unit,
@@ -775,7 +719,7 @@ private fun BrowseHomeDestination(
   val styles by entry.viewModel.styles.collectAsStateWithLifecycle()
   val breweries by entry.viewModel.breweries.collectAsStateWithLifecycle()
   SharedBrowseHomeContent(
-    strings = strings.browseStrings,
+    strings = browseStrings(),
     styles = styles,
     breweries = breweries,
     selectedTab = entry.selectedTab,
@@ -796,7 +740,6 @@ private fun BrowseHomeDestination(
 @Composable
 private fun BrowseBeersDestination(
   entry: BrowseBeersEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBack: () -> Unit,
   onBeerClick: (Beer) -> Unit,
@@ -805,13 +748,12 @@ private fun BrowseBeersDestination(
   val viewState by entry.viewModel.viewState.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize()) {
     SaveFilterForm(
-      strings = strings,
       onSaveQuery = onSaveQuery,
       modifier = Modifier.padding(horizontal = 12.dp),
     )
     Box(Modifier.weight(1f)) {
       SharedBrowseBeersContent(
-        strings = strings.browseStrings,
+        strings = browseStrings(),
         title = entry.selection.name,
         viewState = viewState,
         onBack = onBack,
@@ -832,12 +774,11 @@ private fun BrowseBeersDestination(
 @Composable
 private fun DetailDestination(
   entry: DetailEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBack: () -> Unit,
   showBackButton: Boolean = true,
   animationsDisabled: Boolean,
-  onMessage: (String) -> Unit,
+  onMessage: (StringResource) -> Unit,
 ) {
   val state by entry.viewModel.beerDetailViewState.collectAsStateWithLifecycle()
   LaunchedEffect(entry.viewModel) { entry.viewModel.observeLocalFlags() }
@@ -858,7 +799,7 @@ private fun DetailDestination(
         onMessage(
           when (event.error) {
             BeerDetailError.FavoriteUpdate,
-            BeerDetailError.AvailabilityUpdate -> strings.chrome.error
+            BeerDetailError.AvailabilityUpdate -> Res.string.load_error
           }
         )
       }
@@ -870,14 +811,14 @@ private fun DetailDestination(
     is CommonUiState.Error ->
       SharedBeerDetailLoadError(
         onBackClick = onBack,
-        backIcon = { host.backIcon(strings.detailStrings.back) },
+        backIcon = { host.backIcon(stringResource(Res.string.back)) },
         errorContent = { host.errorContent(currentState, entry.viewModel::retryLoad) },
         showBackButton = showBackButton,
       )
     is CommonUiState.Success ->
       SharedBeerDetailContent(
         beer = currentState.data,
-        strings = strings.detailStrings,
+        strings = detailStrings(host.formatMetric),
         onBackClick = onBack,
         onToggleAvailability = entry.viewModel::updateAvailability,
         onToggleFavorite = entry.viewModel::updateFavorite,
@@ -890,8 +831,8 @@ private fun DetailDestination(
         favoriteHint = {
           if (hintVisible && hints != null)
             SharedIntroductionHint(
-              text = host.onboardingStrings.favoriteHint,
-              dismissLabel = host.onboardingStrings.gotIt,
+              text = favoriteHintText(),
+              dismissLabel = dismissHintText(),
               onDismiss = { hintVisible = false },
             )
         },
@@ -901,7 +842,6 @@ private fun DetailDestination(
 
 @Composable
 private fun ShellActions(
-  strings: SharedAppStrings,
   onSearch: () -> Unit,
   onBrowse: () -> Unit,
   onSaveQuery: suspend (String) -> Boolean,
@@ -909,19 +849,18 @@ private fun ShellActions(
   Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
     Row(Modifier.fillMaxWidth()) {
       BrandButton(onClick = onSearch, modifier = Modifier.weight(1f)) {
-        BrandText(strings.chrome.search)
+        BrandText(stringResource(Res.string.search))
       }
       BrandButton(onClick = onBrowse, modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-        BrandText(strings.chrome.browse)
+        BrandText(stringResource(Res.string.browse))
       }
     }
-    SaveFilterForm(strings, onSaveQuery, modifier = Modifier.padding(top = 8.dp))
+    SaveFilterForm(onSaveQuery, modifier = Modifier.padding(top = 8.dp))
   }
 }
 
 @Composable
 private fun SaveFilterForm(
-  strings: SharedAppStrings,
   onSaveQuery: suspend (String) -> Boolean,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
@@ -938,8 +877,8 @@ private fun SaveFilterForm(
     },
     labels =
       FilterPresetFormLabels(
-        strings.savedFilters.name,
-        strings.savedFilterActions.saveFilter,
+        stringResource(Res.string.filter_name),
+        stringResource(Res.string.save_filter),
       ),
     modifier = modifier,
     enabled = enabled,

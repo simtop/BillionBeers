@@ -35,11 +35,10 @@ import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.domain.models.SavedFilterPreset
 import com.simtop.billionbeers.domain.repositories.SavedFilterPresetsRepository
-import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
-import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.testing.domain.FakeSavedFilterPresetsRepository
 import java.io.File
+import java.util.Locale
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,13 +47,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Desktop Compose renderer checks with controlled width/font scale and in-memory callbacks. */
 @OptIn(ExperimentalTestApi::class)
-class SavedFiltersLayoutTest {
+class SavedFiltersLayoutTest : CatalogLocaleTest() {
   @Test
   fun swipeRevealsAndClosesActionsWithoutMutatingThePreset() =
     runSkikoComposeUiTest(size = Size(390f, 520f)) {
       val fixture = Fixture()
       val first = fixture.initialPresets.first()
-      showContent(fixture, savedFilterStrings("Rename", "Delete"))
+      showContent(fixture)
       val row = onNodeWithTag("saved-filter-${first.id}")
       val initialHeight = row.fetchSemanticsNode().size.height
       action(first, "Rename").assertDoesNotExist()
@@ -76,26 +75,26 @@ class SavedFiltersLayoutTest {
 
   @Test
   fun allTenPresetsRemainUsableAtCompactWidthWithLargeText() {
-    verifyAllActions(savedFilterStrings("Rename", "Delete"), "english")
+    verifyAllActions("Rename", "Delete", "english")
   }
 
   @Test
   fun longFrenchActionsRemainUsableAtCompactWidthWithLargeText() {
-    verifyAllActions(savedFilterStrings("Renommer", "Supprimer"), "french")
+    Locale.setDefault(Locale.FRENCH)
+    verifyAllActions("Renommer", "Supprimer", "french")
   }
 
   @Test
   fun failedRenameKeepsItsDraftAfterScrollingAndReordering() =
     runSkikoComposeUiTest(size = Size(320f, 640f), density = Density(1f, fontScale = 2f)) {
       val fixture = Fixture(renameSucceeds = false)
-      val strings = savedFilterStrings("Rename", "Delete")
-      showContent(fixture, strings)
+      showContent(fixture)
       val first = fixture.initialPresets.first()
       scrollTo(fixture, first)
       onNodeWithTag("saved-filter-${first.id}").performTouchInput { swipeLeft() }
-      action(first, strings.savedFilters.rename).performClick()
+      action(first, "Rename").performClick()
       editor(first).performTextReplacement("Unsaved draft")
-      action(first, strings.savedFilters.rename).performClick()
+      action(first, "Rename").performClick()
 
       scrollTo(fixture, fixture.initialPresets.last())
       editor(first).assertIsNotDisplayed()
@@ -115,15 +114,14 @@ class SavedFiltersLayoutTest {
     runSkikoComposeUiTest(size = Size(320f, 640f), density = Density(1f, fontScale = 2f)) {
       val fixture = Fixture()
       fixture.blockRename = true
-      val strings = savedFilterStrings("Rename", "Delete")
-      showContent(fixture, strings)
+      showContent(fixture)
       val first = fixture.initialPresets.first()
 
       scrollTo(fixture, first)
       onNodeWithTag("saved-filter-${first.id}").performTouchInput { swipeLeft() }
-      action(first, strings.savedFilters.rename).performClick()
+      action(first, "Rename").performClick()
       editor(first).performTextReplacement("Renamed while waiting")
-      action(first, strings.savedFilters.rename).performClick()
+      action(first, "Rename").performClick()
 
       waitUntil { fixture.renameStarted.isCompleted }
       onNode(
@@ -131,17 +129,17 @@ class SavedFiltersLayoutTest {
             hasAnyAncestor(hasTestTag("saved-filter-${first.id}"))
         )
         .assertIsNotEnabled()
-      action(first, strings.savedFilters.rename).assertIsNotEnabled()
+      action(first, "Rename").assertIsNotEnabled()
 
       fixture.renameRelease.complete(Unit)
       waitUntil { fixture.presets.value.first().name == "Renamed while waiting" }
       action(first, "Renamed while waiting").assertIsDisplayed().assertIsEnabled()
     }
 
-  private fun verifyAllActions(strings: SharedAppStrings, imageName: String) =
+  private fun verifyAllActions(rename: String, delete: String, imageName: String) =
     runSkikoComposeUiTest(size = Size(320f, 640f), density = Density(1f, fontScale = 2f)) {
       val fixture = Fixture()
-      showContent(fixture, strings)
+      showContent(fixture)
       capture(imageName)
       fixture.initialPresets.forEach { preset ->
         scrollTo(fixture, preset)
@@ -151,21 +149,15 @@ class SavedFiltersLayoutTest {
         scrollTo(fixture, preset)
         onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
         if (preset == fixture.initialPresets.first()) capture("$imageName-open")
-        action(preset, strings.savedFilters.rename)
-          .assertIsDisplayed()
-          .assertHeightIsAtLeast(48.dp)
-          .performClick()
+        action(preset, rename).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         editor(preset)
           .assertIsDisplayed()
           .assertWidthIsAtLeast(240.dp)
           .performTextReplacement("Renamed ${preset.name}")
-        action(preset, strings.savedFilters.rename).performClick()
+        action(preset, rename).performClick()
         action(preset, "Renamed ${preset.name}").assertIsDisplayed()
         onNodeWithTag("saved-filter-${preset.id}").performTouchInput { swipeLeft() }
-        action(preset, strings.savedFilters.delete)
-          .assertIsDisplayed()
-          .assertHeightIsAtLeast(48.dp)
-          .performClick()
+        action(preset, delete).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
       }
       runOnIdle {
         val expectedIds = fixture.initialPresets.map(SavedFilterPreset::id)
@@ -176,13 +168,12 @@ class SavedFiltersLayoutTest {
       }
     }
 
-  private fun ComposeUiTest.showContent(fixture: Fixture, strings: SharedAppStrings) {
+  private fun ComposeUiTest.showContent(fixture: Fixture) {
     setContent {
       BillionBeersTheme(darkTheme = false) {
         Surface(Modifier.fillMaxSize()) {
           SavedFiltersDestination(
             entry = fixture.entry,
-            strings = strings,
             onApply = { fixture.appliedIds += it.id },
             onRename = { preset, name ->
               fixture.renamedIds += preset.id
@@ -253,89 +244,3 @@ class SavedFiltersLayoutTest {
     val deletedIds = mutableListOf<String>()
   }
 }
-
-// Only the saved-filter labels are rendered by this isolated destination fixture.
-internal fun savedFilterStrings(rename: String, delete: String) =
-  SharedAppStrings(
-    chrome =
-      SharedAppChromeStrings(
-        appTitle = "Billion Beers",
-        back = "",
-        list = "List",
-        favorites = "",
-        search = "Search",
-        browse = "",
-        savedFilters = "Saved filters",
-        error = "",
-      ),
-    list = SharedAppListStrings(loadMoreFailed = "", retry = "", endOfList = { "" }),
-    favorites = SharedAppFavoritesStrings(empty = "", error = ""),
-    search =
-      SharedAppSearchStrings(
-        hint = "",
-        styleFilter = "",
-        allStyles = "",
-        clearStyle = "",
-        clearFilters = "",
-        prompt = "",
-        noResults = { "" },
-        resultCount = { "" },
-        loadMoreFailed = "",
-        retry = "",
-        endOfList = { "" },
-      ),
-    savedFilters =
-      SharedAppSavedFiltersStrings(
-        empty = "No saved filters",
-        loadFailed = "Could not load saved filters. Retrying.",
-        name = "Filter name",
-        rename = rename,
-        delete = delete,
-      ),
-    savedFilterActions =
-      SharedAppSavedFilterActionStrings(
-        saveFilter = "Save filter",
-        filterPresetLimitReached = "Ten filters already saved",
-        saveFilterFailed = "Could not save filter",
-        mutateFilterFailed = "Could not update saved filters",
-      ),
-    browseStrings =
-      BrowseStrings(
-        back = "",
-        title = "",
-        stylesTab = "",
-        breweriesTab = "",
-        emptyState = "",
-        noBeers = "",
-        retry = "",
-        loadMoreFailed = "",
-        breweryFounded = { _, _ -> "" },
-        beersCount = { "" },
-        endOfList = { "" },
-      ),
-    detailStrings =
-      BeerDetailStrings(
-        back = "",
-        imageDescription = { "" },
-        addToFavorites = "",
-        removeFromFavorites = "",
-        available = "",
-        outOfStock = "",
-        markAsEmpty = "",
-        refillBarrels = "",
-        styleAndBrewery = { _, _ -> "" },
-        description = "",
-        foodPairing = "",
-        abv = "",
-        ibu = "",
-        details = "",
-        srm = "",
-        released = "",
-        servingTemperature = "",
-        servingTemperatureValue = { _, _ -> "" },
-        metricValue = { it.toString() },
-        fermentation = "",
-        ingredients = "",
-        recommendedGlasses = "",
-      ),
-  )

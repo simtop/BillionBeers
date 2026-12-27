@@ -2,10 +2,16 @@ package com.simtop.billionbeers.shared.app
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import billionbeers.shared.app.generated.resources.Res
+import billionbeers.shared.app.generated.resources.catalog
+import billionbeers.shared.app.generated.resources.no_results
+import billionbeers.shared.app.generated.resources.result_count
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalTestApi::class)
 class CatalogStringsTest {
@@ -27,13 +33,12 @@ class CatalogStringsTest {
     runSkikoComposeUiTest {
       var labels = emptyList<String>()
       setContent {
-        val strings = catalogStrings { it.toString() }
         labels =
           listOf(
-            strings.chrome.list,
-            strings.search.resultCount(1),
-            strings.search.resultCount(2),
-            strings.search.noResults("100% IPA"),
+            stringResource(Res.string.catalog),
+            pluralStringResource(Res.plurals.result_count, 1, 1),
+            pluralStringResource(Res.plurals.result_count, 2, 2),
+            stringResource(Res.string.no_results, "100% IPA"),
             missingImageText(),
             beerImageDescription("IPA"),
             catalogRowLabels("4,8", "20", true).abv,

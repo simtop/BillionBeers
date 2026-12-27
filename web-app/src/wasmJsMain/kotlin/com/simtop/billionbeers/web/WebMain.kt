@@ -48,7 +48,6 @@ import com.simtop.billionbeers.shared.app.SharedAppNavigationEvent
 import com.simtop.billionbeers.shared.app.SharedAppNavigationRequest
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
-import com.simtop.billionbeers.shared.app.catalogStrings
 import com.simtop.billionbeers.shared.app.loadErrorText
 import com.simtop.billionbeers.shared.app.missingImageText
 import com.simtop.billionbeers.shared.app.retryText
@@ -350,7 +349,6 @@ private fun WebShell(runtime: WebDataRuntime, session: WebRouteSession) {
         savedFilterPresetsRepository = runtime.savedFilterPresetsRepository,
         pagerFactory = pagerFactory,
         coroutineDispatcher = coroutineDispatcher,
-        strings = catalogStrings { formatWebMetric(it, window.navigator.language) },
         initialRoute = current.route,
         host =
           webHost(runtime, session)
@@ -362,6 +360,7 @@ private fun WebShell(runtime: WebDataRuntime, session: WebRouteSession) {
 
 private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
   SharedAppHost(
+    formatMetric = { formatWebMetric(it, window.navigator.language) },
     beerRow = { beer, onClick -> WebBeerRow(runtime, beer, onClick) },
     errorContent = { state, retry -> WebError(state, retry) },
     backIcon = { description -> SharedBackIcon(description) },

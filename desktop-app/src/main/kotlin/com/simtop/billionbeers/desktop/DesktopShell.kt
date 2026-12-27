@@ -31,10 +31,8 @@ import coil3.compose.AsyncImage
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
-import com.simtop.billionbeers.shared.app.SharedAppStrings
 import com.simtop.billionbeers.shared.app.beerImageDescription
 import com.simtop.billionbeers.shared.app.catalogRowLabels
-import com.simtop.billionbeers.shared.app.catalogStrings
 import com.simtop.billionbeers.shared.app.loadErrorText
 import com.simtop.billionbeers.shared.app.missingImageText
 import com.simtop.billionbeers.shared.app.retryText
@@ -76,7 +74,6 @@ fun DesktopShell(runtime: DesktopDataRuntime, onboardingFile: File) {
       savedFilterPresetsRepository = runtime.savedFilterPresetsRepository,
       pagerFactory = pagerFactory,
       coroutineDispatcher = coroutineDispatcher,
-      strings = desktopStrings,
       host = desktopHost.copy(onboarding = onboarding),
     )
   }
@@ -84,6 +81,7 @@ fun DesktopShell(runtime: DesktopDataRuntime, onboardingFile: File) {
 
 internal val desktopHost =
   SharedAppHost(
+    formatMetric = ::formatDesktopMetric,
     beerRow = { beer, onClick -> DesktopBeerRow(beer, onClick) },
     errorContent = { state, retry -> DesktopError(state, retry) },
     backIcon = { contentDescription ->
@@ -118,9 +116,6 @@ internal val desktopHost =
     },
     detailAnimationsDisabled = false,
   )
-
-internal val desktopStrings: SharedAppStrings
-  @Composable get() = catalogStrings(::formatDesktopMetric)
 
 private fun formatDesktopMetric(value: Double): String =
   NumberFormat.getNumberInstance()

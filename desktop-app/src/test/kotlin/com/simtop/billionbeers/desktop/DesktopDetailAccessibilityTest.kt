@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.shared.app.detailStrings
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import java.io.File
 import java.util.Locale
@@ -59,7 +60,7 @@ class DesktopDetailAccessibilityTest {
       setContent {
         SharedBeerDetailContent(
           beer = Beer.empty.copy(name = name),
-          strings = desktopStrings.detailStrings,
+          strings = detailStrings(desktopHost.formatMetric),
           onBackClick = {},
           onToggleAvailability = {},
           onToggleFavorite = {},
@@ -101,7 +102,7 @@ class DesktopDetailAccessibilityTest {
     setContent {
       SharedBeerDetailContent(
         beer = beer,
-        strings = desktopStrings.detailStrings,
+        strings = detailStrings(desktopHost.formatMetric),
         onBackClick = { backClicks++ },
         onToggleAvailability = {},
         onToggleFavorite = { beer = beer.copy(isFavorite = !beer.isFavorite) },

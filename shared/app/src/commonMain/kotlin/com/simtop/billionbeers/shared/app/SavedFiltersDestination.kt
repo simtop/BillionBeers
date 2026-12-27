@@ -4,14 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import billionbeers.shared.app.generated.resources.Res
+import billionbeers.shared.app.generated.resources.delete
+import billionbeers.shared.app.generated.resources.filter_name
+import billionbeers.shared.app.generated.resources.filters_empty
+import billionbeers.shared.app.generated.resources.load_failed
+import billionbeers.shared.app.generated.resources.rename
 import com.simtop.billionbeers.domain.models.SavedFilterPreset
 import com.simtop.billionbeers.shared.savedfilters.SharedSavedFiltersContent
 import com.simtop.core.core.CommonUiState
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun SavedFiltersDestination(
   entry: SavedFiltersEntry,
-  strings: SharedAppStrings,
   onApply: (SavedFilterPreset) -> Unit,
   onRename: suspend (SavedFilterPreset, String) -> Boolean,
   onDelete: suspend (SavedFilterPreset) -> Boolean,
@@ -21,11 +27,11 @@ internal fun SavedFiltersDestination(
     viewState = viewState,
     strings =
       com.simtop.billionbeers.shared.savedfilters.SavedFiltersStrings(
-        empty = strings.savedFilters.empty,
-        loadFailed = strings.savedFilters.loadFailed,
-        name = strings.savedFilters.name,
-        rename = strings.savedFilters.rename,
-        delete = strings.savedFilters.delete,
+        empty = stringResource(Res.string.filters_empty),
+        loadFailed = stringResource(Res.string.load_failed),
+        name = stringResource(Res.string.filter_name),
+        rename = stringResource(Res.string.rename),
+        delete = stringResource(Res.string.delete),
       ),
     onApply = onApply,
     onRename = onRename,
@@ -37,14 +43,13 @@ internal fun SavedFiltersDestination(
 @Composable
 internal fun SavedFilterResultsDestination(
   entry: SavedFilterResultsEntry,
-  strings: SharedAppStrings,
   host: SharedAppHost,
   onBack: () -> Unit,
   onBeerClick: (com.simtop.billionbeers.domain.models.Beer) -> Unit,
 ) {
   val viewState by entry.viewModel.viewState.collectAsStateWithLifecycle()
   com.simtop.billionbeers.shared.beerbrowse.SharedBrowseBeersContent(
-    strings = strings.browseStrings,
+    strings = browseStrings(),
     title = entry.preset.name,
     viewState = viewState,
     onBack = onBack,
