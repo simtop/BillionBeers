@@ -6,6 +6,9 @@
     <string name="browse">Explorar</string>
     <string name="saved_filters">Filtros guardados</string>
     <string name="load_error">No se pudieron cargar las cervezas</string>
+    <string name="error_no_internet">Sin conexión a internet</string>
+    <string name="error_access_denied">Acceso denegado</string>
+    <string name="error_rate_limited">Demasiadas solicitudes. Espera un momento.</string>
     <string name="load_more_failed">No se pudieron cargar más cervezas</string>
     <string name="retry">Reintentar</string>
     <string name="favorites_empty">Aún no tienes cervezas favoritas</string>

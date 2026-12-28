@@ -131,6 +131,22 @@ provides the portable 24dp Back vector. Android uses its auto-mirrored Material 
 `BackIconRenderTest` verifies direction, size, description and visible pixels at normal and double
 text size. `make web-verify` exercises Back, browser history and the accessible favorite action.
 
+### Empty results and recovery
+
+[SharedErrorView](../shared/presentation/src/commonMain/kotlin/com/simtop/billionbeers/shared/presentation/SharedErrorView.kt)
+centers a message and a Retry button in the available pane. It reserves icon spacing only when
+the caller supplies an icon. The message has a polite live region and the whole panel scrolls
+when the content exceeds the pane height.
+
+Desktop, iOS and Web use the shared shell's default renderer. It resolves the error key through
+Compose Resources so an empty catalog, lost connection, denied request and rate limit have
+distinct messages. Web startup supplies its own translated message and retry callback. Android
+keeps its native resource adapter and supplies a warning icon for failures. An empty catalog
+keeps Retry without the warning. Paging failures keep existing results and use the inline footer.
+
+`DesktopRecoveryTest` exercises localized messages, live regions and Retry in a short pane at
+double text size. `DetailLoadRecoveryTest` checks that Retry reloads the beer and Back restores the list.
+
 ### Reusable component states
 
 [SharedFilterPresetForm](../shared/presentation/src/commonMain/kotlin/com/simtop/billionbeers/shared/presentation/SharedFilterPresetForm.kt)

@@ -7,9 +7,7 @@ package com.simtop.billionbeers.web
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -26,11 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,17 +38,15 @@ import com.simtop.billionbeers.shared.app.SharedAppNavigationEvent
 import com.simtop.billionbeers.shared.app.SharedAppNavigationRequest
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
-import com.simtop.billionbeers.shared.app.loadErrorText
 import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.app.startingText
 import com.simtop.billionbeers.shared.app.startupErrorText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
-import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
-import com.simtop.core.core.CommonUiState
+import com.simtop.billionbeers.shared.presentation.SharedErrorView
 import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.contract.PortableRoute
 import kotlin.js.toJsString
@@ -159,25 +152,17 @@ private fun rememberDocumentVisible(): Boolean {
 
 @Composable
 private fun WebStartupLoading() {
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+  Box(
+    Modifier.fillMaxSize().padding(BillionBeersTheme.spacing.large),
+    contentAlignment = Alignment.Center,
+  ) {
     BrandText(startingText())
   }
 }
 
 @Composable
 private fun WebStartupFailure(retry: () -> Unit) {
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      BrandText(
-        startupErrorText(),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      BrandButton(onClick = retry) { BrandText(retryText()) }
-    }
-  }
+  SharedErrorView(message = startupErrorText(), retryLabel = retryText(), onRetry = retry)
 }
 
 private fun webDataConfigForHost(): WebDataConfig =
@@ -358,7 +343,6 @@ private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
   SharedAppHost(
     formatMetric = { formatWebMetric(it, window.navigator.language) },
     beerRow = { beer, onClick -> WebBeerRow(runtime, beer, onClick) },
-    errorContent = { state, retry -> WebError(state, retry) },
     imageContent = { imageUrl, description, modifier ->
       WebImage(runtime, imageUrl, description, modifier)
     },
@@ -424,18 +408,5 @@ private fun WebImage(
       contentScale = contentScale,
       modifier = modifier,
     )
-  }
-}
-
-@Composable
-private fun WebError(state: CommonUiState.Error, retry: () -> Unit) {
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      BrandText(state.message ?: loadErrorText())
-      BrandButton(onClick = retry) { BrandText(retryText()) }
-    }
   }
 }

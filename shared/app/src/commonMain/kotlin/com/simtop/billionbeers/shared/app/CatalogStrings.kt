@@ -14,6 +14,9 @@ import billionbeers.shared.app.generated.resources.browse_empty
 import billionbeers.shared.app.generated.resources.description
 import billionbeers.shared.app.generated.resources.details
 import billionbeers.shared.app.generated.resources.end_list
+import billionbeers.shared.app.generated.resources.error_access_denied
+import billionbeers.shared.app.generated.resources.error_no_internet
+import billionbeers.shared.app.generated.resources.error_rate_limited
 import billionbeers.shared.app.generated.resources.fermentation
 import billionbeers.shared.app.generated.resources.food_pairing
 import billionbeers.shared.app.generated.resources.ibu
@@ -39,6 +42,8 @@ import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
 import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
 import com.simtop.billionbeers.shared.beerdetail.formatServingTemperatureRange
 import com.simtop.billionbeers.shared.presentation.BeerListItemLabels
+import com.simtop.core.core.CommonUiErrorKey
+import com.simtop.core.core.CommonUiState
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -107,7 +112,19 @@ private fun availabilityText(available: Boolean): String =
 
 @Composable fun retryText(): String = stringResource(Res.string.retry)
 
-@Composable fun loadErrorText(): String = stringResource(Res.string.load_error)
+@Composable
+internal fun loadErrorText(state: CommonUiState.Error): String =
+  state.message
+    ?: stringResource(
+      when (state.errorKey) {
+        CommonUiErrorKey.NoInternet -> Res.string.error_no_internet
+        CommonUiErrorKey.NoBeersFound -> Res.string.no_beers
+        CommonUiErrorKey.AccessDenied -> Res.string.error_access_denied
+        CommonUiErrorKey.RateLimited -> Res.string.error_rate_limited
+        CommonUiErrorKey.FailedToLoadBeers,
+        null -> Res.string.load_error
+      }
+    )
 
 @Composable fun missingImageText(): String = stringResource(Res.string.no_image)
 

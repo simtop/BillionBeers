@@ -6,6 +6,9 @@
     <string name="browse">Explorer</string>
     <string name="saved_filters">Filtres enregistrés</string>
     <string name="load_error">Impossible de charger les bières</string>
+    <string name="error_no_internet">Pas de connexion Internet</string>
+    <string name="error_access_denied">Accès refusé</string>
+    <string name="error_rate_limited">Trop de requêtes. Veuillez patienter un instant.</string>
     <string name="load_more_failed">Impossible de charger plus de bières</string>
     <string name="retry">Réessayer</string>
     <string name="favorites_empty">Aucune bière favorite</string>

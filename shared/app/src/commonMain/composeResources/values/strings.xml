@@ -6,6 +6,9 @@
     <string name="browse">Browse</string>
     <string name="saved_filters">Saved filters</string>
     <string name="load_error">Unable to load beers</string>
+    <string name="error_no_internet">No internet connection</string>
+    <string name="error_access_denied">Access denied</string>
+    <string name="error_rate_limited">Too many requests. Please wait a moment.</string>
     <string name="load_more_failed">More beers could not be loaded</string>
     <string name="retry">Retry</string>
     <string name="favorites_empty">No favorite beers yet</string>
