@@ -10,7 +10,14 @@ on:
     types: [completed]
   schedule:
     - cron: '7,17,27,37,47,57 * * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Refresh only this eligible PR after a confirmed fix on master
+        type: string
+      expected_head:
+        description: Full reviewed PR head SHA (required with PR number)
+        type: string
 
 permissions:
   contents: read
@@ -41,5 +48,7 @@ jobs:
 
       - name: Update eligible branches
         env:
+          REFRESH_PR: ${{ inputs.pr_number }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/update-ready-prs.py --repo "$GITHUB_REPOSITORY" --base master

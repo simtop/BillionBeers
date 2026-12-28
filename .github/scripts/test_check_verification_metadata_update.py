@@ -124,6 +124,11 @@ class VerificationMetadataUpdateTest(unittest.TestCase):
     def test_only_gradle_patch_and_minor_updates_auto_merge_and_wrapper_is_pinned(self) -> None:
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/dependabot-auto-merge.yml").read_text()
+        for condition in ("github.actor_id == '49699333'", "github.event.pull_request.user.id == 49699333",
+                          "github.event.pull_request.user.type == 'Bot'",
+                          "github.event.pull_request.head.repo.full_name == github.repository",
+                          "github.event.pull_request.base.ref == github.event.repository.default_branch"):
+            self.assertIn(condition, workflow)
         self.assertIn("steps.metadata.outputs.package-ecosystem == 'gradle'", workflow)
         self.assertIn("steps.metadata.outputs.update-type == 'version-update:semver-patch'", workflow)
         self.assertIn("steps.metadata.outputs.update-type == 'version-update:semver-minor'", workflow)

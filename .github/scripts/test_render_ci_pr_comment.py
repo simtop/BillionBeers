@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -311,6 +312,63 @@ class RenderCiPrCommentTest(unittest.TestCase):
         body = render([job(name="<img>\n@someone")])
         self.assertIn("&lt;img&gt;", body)
         self.assertNotIn("@someone", body)
+
+    def test_terminal_command_runs_only_with_live_branch_head_and_attempt(self):
+        failed = job(run_attempt=1, diagnostics={"Run Unit Tests": {"error": MODULE.MAVEN_RATE_LIMIT}})
+        sha = "a" * 40
+        options = dict(id=1, local_pr=7, head_sha=sha, head_branch="feature/one", status="completed",
+                       run_attempt=1, conclusion="failure")
+        body = render([failed], **options)
+        command = body.split("```sh\n")[1].split("```")[0]
+        # Exercise the pasted shell with a stub only. No live calls, credentials or writes.
+        stub = """
+gh() {
+  case "$1 $2" in
+    "api repos/owner/repo/pulls/7") echo "$PR" ;;
+    "api repos/owner/repo/actions/runs/1") echo "$ATTEMPT" ;;
+    *) echo "$@" ;;
+  esac
+}
+"""
+        current = f"open master owner/repo feature/one {sha}"
+        for state, attempt, allowed in ((current, "completed 1", True), (current, "completed 2", False),
+                                        (current, "in_progress 1", False), ("", "", False),
+                                        (current.replace(sha, "b" * 40), "completed 1", False),
+                                        (current.replace("open", "closed"), "completed 1", False)):
+            result = subprocess.run(["sh", "-c", stub + command], env={"PR": state, "ATTEMPT": attempt},
+                                    text=True, capture_output=True)
+            self.assertEqual(allowed, result.returncode == 0)
+            self.assertEqual("run rerun 1 --failed --repo owner/repo" if allowed else "", result.stdout.strip())
+        for change in ({"head_branch": "feat/$(id)"}, {"head_branch": "master"}, {"head_branch": "--ref"},
+                       {"local_pr": None}, {"incomplete": True}, {"head_sha": "abc"},
+                       {"status": "in_progress"}, {"run_attempt": 2}):
+            self.assertNotIn("From your terminal", render([failed], **(options | change)))
+
+    def test_guidance_for_reviewed_workflows_and_blocked_automatic_updates(self):
+        sha = "a" * 40
+        options = dict(id=1, local_pr=7, head_sha=sha, head_branch="dependabot/gradle/one", status="completed",
+                       run_attempt=1, conclusion="failure")
+        prep = dict(status="completed", conclusion="failure", head_sha=sha)
+        body = render(**options, preparation=prep | {"category": "missing_authoritative_result"})
+        self.assertIn("gh workflow run regen-verification-metadata.yml --ref dependabot/gradle/one -f mode=write", body)
+        body = render(**options, preparation=prep | {"category": "coordinate_change"})
+        self.assertIn("gh run list --workflow dependency-graph-review.yml", body)
+        self.assertNotIn("approve_graph=true", body)
+        for category in ("checksum_mismatch", "verification_policy_change", "evidence_unavailable",
+                         "manual_investigation_required", "operational_termination"):
+            body = render(**options, preparation=prep | {"category": category})
+            self.assertNotIn("From your terminal", body)
+        error = job(run_attempt=1, diagnostics={"Run Unit Tests": {"error": "assertion failed", "category": "build_test_or_policy_failure"}})
+        self.assertNotIn("From your terminal", render([error], **options))
+        body = render([error], **options, mergeable_state="behind", auto_merge=True)
+        self.assertIn(f"update-ready-prs.yml --ref master -f pr_number=7 -f expected_head={sha}", body)
+        self.assertNotIn("run rerun", body)
+        unsafe = job(run_attempt=1, diagnostics={"Run Unit Tests": {"category": "checksum_mismatch"}})
+        body = render([unsafe], **options, mergeable_state="behind", auto_merge=True)
+        self.assertNotIn("From your terminal", body)
+        mac = {"id": 29, "name": "Native Tests (Apple)", "conclusion": "cancelled", "steps": [], "run_attempt": 1}
+        self.assertIn("gh run rerun 1 --job 29", render([mac], **options))
+        self.assertNotIn("gh run rerun", render([mac, error], **options))
 
 
 if __name__ == "__main__":

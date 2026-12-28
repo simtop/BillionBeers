@@ -58,9 +58,9 @@ class UpdateTests(unittest.TestCase):
         self.active = False
         self.reads = []
         self.updater = MODULE.Updater(REPO, "master", self.worker)
-        graph_patch = patch.object(self.updater, "graph_approval_status", return_value=None)
-        graph_patch.start()
-        self.addCleanup(graph_patch.stop)
+        blocker_patch = patch.object(self.updater, "refresh_blocker", return_value=None)
+        blocker_patch.start()
+        self.addCleanup(blocker_patch.stop)
         self.api_patch = patch.object(MODULE, "api", side_effect=self.api)
         self.api_patch.start()
         self.addCleanup(self.api_patch.stop)
@@ -125,31 +125,69 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(self.head, self.remote_head())
         self.assertIn("still active", self.updater.messages[-1])
 
-    def test_pending_graph_approval_defers_base_update(self):
-        with patch.object(self.updater, "graph_approval_status", return_value="coordinate_change"):
-            self.updater.update(copy.deepcopy(self.pr))
+    def decision(self, run=None, prep=None, category=None, targeted=False, gate=None):
+        client, reconcile = Mock(repository=REPO), Mock()
+        ci = {"id": 5, "run_attempt": 1, "event": "pull_request", "path": ".github/workflows/ci.yml",
+              "status": "completed", "conclusion": "success", "head_sha": self.head}
+        reconcile.current.return_value = (self.pr, ci | (run or {}))
+        reconcile.same_source.return_value = True
+        reconcile.preparation_current.return_value = prep
+        reconcile.preparation_snapshot.return_value = {"category": category}
+        client.pages.return_value = [{"name": "CI Gate", "conclusion": "success",
+                                      "head_sha": self.head, "run_attempt": 1} | (gate or {})]
+        return MODULE.refresh_blocker(client, self.pr, reconcile, targeted=targeted)
+
+    def test_refresh_requires_current_green_ci_and_resolved_preparation(self):
+        self.assertIsNone(self.decision())
+        for change in ({"event": "push"}, {"status": "queued"}, {"head_sha": self.base},
+                       {"conclusion": "cancelled"}, {"conclusion": "skipped"}, {"path": "other"}):
+            self.assertTrue(self.decision(run=change, targeted=True), change)
+        for change in ({"name": "other"}, {"run_attempt": 2}, {"head_sha": self.base},
+                       {"conclusion": "skipped"}):
+            self.assertTrue(self.decision(gate=change), change)
+        result = {"status": "completed", "conclusion": "success", "authoritative_valid": True,
+                  "head_sha": self.initial, "result": {"output_sha": self.head}}
+        self.assertIsNone(self.decision(prep=result))
+        self.assertTrue(self.decision(prep=result | {"result": {"output_sha": self.initial}}))
+        failed = {"head_sha": self.head, "status": "completed", "conclusion": "failure"}
+        for category in ("coordinate_change", "evidence_unavailable", "checksum_mismatch",
+                         "build_test_or_policy_failure", "operational_termination"):
+            reason = self.decision(prep=failed, category=category, targeted=True)
+            self.assertTrue(reason)
+            if category == "coordinate_change":
+                self.assertIn("graph approval", reason)
+
+    def test_failure_survives_two_base_changes_until_exact_targeted_dispatch(self):
+        failed = {"conclusion": "failure"}
+        self.updater.refresh_blocker.side_effect = lambda pr: self.decision(
+            run=failed, targeted=self.updater.target is not None)
+        for i in range(2):
+            (self.author / "base.txt").write_text(f"fix {i}")
+            self.commit("advance master")
+            git(self.author, "push", "origin", "master")
+            self.updater.update(self.pr)
+            self.assertEqual(self.head, self.remote_head())
+            self.assertIn("CI failed", self.updater.messages[-1])
+        self.updater.target = (7, self.initial)
+        self.assertEqual(1, self.updater.run())
         self.assertEqual(self.head, self.remote_head())
-        self.assertIn("graph approval is pending", self.updater.messages[-1])
+        self.updater.target = MODULE.refresh_target("workflow_dispatch", "7", self.head)
+        self.assertEqual(0, self.updater.run())
+        self.assertNotEqual(self.head, self.remote_head())
+        self.assertFalse(any("/pulls?" in endpoint for endpoint in self.reads))
 
-    def test_only_a_current_failed_coordinate_review_blocks_base_update(self):
-        api_client = object()
-        pr = {"user": {"login": "dependabot[bot]"}, "head": {"sha": "a" * 40}}
-        reconcile = Mock()
-        reconcile.preparation_current.return_value = {
-            "head_sha": "a" * 40, "status": "completed", "conclusion": "failure",
-        }
-        reconcile.preparation_snapshot.return_value = {"category": "coordinate_change"}
-        self.assertEqual("coordinate_change", MODULE.graph_approval_status(api_client, pr, reconcile))
+    def test_partial_or_untrusted_target_cannot_fall_back_to_bulk_update(self):
+        self.assertIsNone(MODULE.refresh_target("schedule", "", ""))
+        for event, pr, sha in (("schedule", "7", self.head), ("workflow_dispatch", "", self.head),
+                              ("workflow_dispatch", "7", ""), ("workflow_dispatch", "7", "abc"),
+                              ("workflow_dispatch", "-2", self.head)):
+            with self.assertRaises(ValueError):
+                MODULE.refresh_target(event, pr, sha)
 
-        reconcile.preparation_current.return_value["head_sha"] = "b" * 40
-        self.assertIsNone(MODULE.graph_approval_status(api_client, pr, reconcile))
-        reconcile.preparation_current.return_value = {
-            "head_sha": "a" * 40, "status": "completed", "conclusion": "failure",
-        }
-        reconcile.preparation_snapshot.return_value = {"category": "build_test_or_policy_failure"}
-        self.assertIsNone(MODULE.graph_approval_status(api_client, pr, reconcile))
-        reconcile.preparation_snapshot.return_value = {"category": "evidence_unavailable"}
-        self.assertEqual("evidence_unavailable", MODULE.graph_approval_status(api_client, pr, reconcile))
+    def test_ci_failure_during_calculation_stops_push(self):
+        self.updater.refresh_blocker.side_effect = [None, "CI failed"]
+        self.updater.update(self.pr)
+        self.assertEqual(self.head, self.remote_head())
 
     def test_preparation_api_error_defers_only_the_affected_pr(self):
         self.pr["user"] = {"login": "dependabot[bot]"}
@@ -165,18 +203,18 @@ class UpdateTests(unittest.TestCase):
                 return second
             return self.api(endpoint, paginate=paginate)
 
-        real_graph_status = MODULE.Updater.graph_approval_status.__get__(self.updater)
+        real_blocker = MODULE.Updater.refresh_blocker.__get__(self.updater)
         unavailable = HTTPError("https://api.github.com/", 503, "Unavailable", None, None)
         with patch.object(MODULE, "api", side_effect=api_with_two_prs), patch.object(
-            self.updater, "graph_approval_status", side_effect=real_graph_status
-        ), patch.object(MODULE, "graph_approval_status", side_effect=unavailable), patch.dict(
+            self.updater, "refresh_blocker", side_effect=real_blocker
+        ), patch.object(MODULE, "refresh_blocker", side_effect=[unavailable, None, None]), patch.dict(
             MODULE.os.environ, {"GH_TOKEN": "test-token"}
         ):
             self.assertEqual(0, self.updater.run())
 
         self.assertEqual(self.head, self.remote_head())
         self.assertNotEqual(self.head, git(self.remote, "rev-parse", "refs/heads/second"))
-        self.assertIn("PR #7: dependency preparation evidence is unavailable", self.updater.messages[0])
+        self.assertIn("PR #7: CI or dependency preparation evidence is unavailable", self.updater.messages[0])
         self.assertIn("PR #8: base merged", self.updater.messages[1])
 
     def test_dry_run_does_not_push(self):

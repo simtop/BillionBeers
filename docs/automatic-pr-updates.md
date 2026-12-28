@@ -12,12 +12,39 @@ ten minutes. GitHub can delay scheduled runs. For an immediate retry, dispatch i
 gh workflow run update-ready-prs.yml --ref master
 ```
 
+Automatic refresh requires the latest pull request CI run and its CI Gate to
+pass on the current head. Required dependency preparation must have a validated
+write result for that head. Active, failed, cancelled, skipped or missing evidence
+pauses the update. The updater checks again before pushing. If a failure was
+transient, retry the affected job on the same commit using the [PR diagnosis](ci_diagnostics.md#recovery-from-your-terminal).
+For a code failure, push a fix and let fresh CI run.
+
+### When master contains the fix
+
+After reviewing the fix on master, a maintainer can refresh one eligible PR
+whose completed CI failed. Copy the full SHA you inspected from the PR. For
+example, substitute the reviewed values in this command.
+
+```sh
+gh workflow run update-ready-prs.yml --repo simtop/BillionBeers --ref master \
+  -f pr_number=123 -f expected_head=0123456789abcdef0123456789abcdef01234567
+```
+
+Supply both inputs for this operation. A partial input or stale head fails the
+request. The workflow runs trusted master code and restricts updates to that PR.
+The exception applies only to a CI failure. The PR must still have auto-merge
+enabled, no active workflows, valid preparation if required, and no conflicts.
+A successful update starts fresh required checks. A dispatch without inputs
+uses the normal automatic rules across eligible PRs.
+
+### Master CI fallback
+
 The deploy-key push that updates a PR branch starts PR CI. GitHub suppresses workflow runs caused
 by `GITHUB_TOKEN` pushes, including the bot's later merge into `master`. The updater skips its
 CI fallback on a `master` push because that same push starts ordinary `BillionBeers CI`; it still
 updates eligible branches during that run. This avoids dispatching a duplicate when GitHub has not
 yet listed the push-triggered run. On a schedule, after the `BillionBeers CI` workflow completes,
-or on manual dispatch, the updater checks for a CI run on the exact current `master` revision and
+or on untargeted manual dispatch, the updater checks for a CI run on the exact current `master` revision and
 dispatches one on `master` only when none exists. This fallback restores post-merge CI suppressed
 by the bot's `GITHUB_TOKEN` push. A run for an older revision does not count, and the updater
 checks that master has not advanced before dispatching. Existing queued, running, successful, or
