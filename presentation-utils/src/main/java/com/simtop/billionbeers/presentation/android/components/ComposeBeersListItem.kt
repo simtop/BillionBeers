@@ -52,7 +52,6 @@ fun ComposeBeersListItem(
       BeerImage(
         imageUrl = beer.imageUrl,
         modifier = imageModifier,
-        contentDescription = stringResource(R.string.beer_list_item_image_description, beer.name),
       )
     },
   )

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -301,13 +302,13 @@ class MainActivityComposeTest {
           .isNotEmpty()
       }
       tabToSearchResult()
-      pressKeyboardKey(KeyEvent.KEYCODE_ENTER)
-      detailScreen { waitUntilNodeWithTextIsDisplayed(fakeBeer.description) }
-      pressBack()
-      onNodeWithTag(SEARCH_FIELD_TAG).assertIsDisplayed()
-      tabToSearchResult()
-      pressKeyboardKey(KeyEvent.KEYCODE_SPACE)
-      detailScreen { waitUntilNodeWithTextIsDisplayed(fakeBeer.description) }
+      for (key in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE)) {
+        pressKeyboardKey(key)
+        detailScreen { waitUntilNodeWithTextIsDisplayed(fakeBeer.description) }
+        pressBack()
+        onNodeWithTag(SEARCH_FIELD_TAG).assertIsDisplayed()
+        onNode(hasTestTag("beer_list_item") and hasText(fakeBeer.name)).assertIsFocused()
+      }
     }
 
   @Test

@@ -14,6 +14,16 @@ import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.presentation.SharedErrorView
 import io.github.simtop.vitrine.VitrineComponent
 
+@Composable
+fun ComposeEmptyCatalogView(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+  SharedErrorView(
+    message = stringResource(R.string.browse_no_beers),
+    retryLabel = stringResource(R.string.retry),
+    modifier = modifier,
+    onRetry = onRetry,
+  )
+}
+
 @VitrineComponent(tab = "Utilities")
 @Composable
 fun ComposeErrorView(

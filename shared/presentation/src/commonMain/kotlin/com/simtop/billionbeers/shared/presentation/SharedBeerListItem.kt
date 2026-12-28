@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -109,7 +110,12 @@ fun SharedBeerListItem(
             style = BillionBeersTheme.typography.labelMedium,
             color = BillionBeersTheme.colorScheme.onSurfaceVariant,
           )
-          BrandAvailabilityBadge(text = labels.availability, available = beer.availability)
+          // The button already reports this badge as its state.
+          BrandAvailabilityBadge(
+            text = labels.availability,
+            available = beer.availability,
+            modifier = Modifier.clearAndSetSemantics {},
+          )
         }
       }
     }

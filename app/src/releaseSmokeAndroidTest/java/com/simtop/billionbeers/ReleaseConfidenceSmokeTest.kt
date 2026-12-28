@@ -2,8 +2,11 @@ package com.simtop.billionbeers
 
 import android.content.Intent
 import android.graphics.Typeface
+import android.os.Build
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Condition
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.net.ServerSocket
@@ -56,7 +59,10 @@ class ReleaseConfidenceSmokeTest {
       "Mapped tagline did not appear in the catalog",
       device.hasObject(By.text(FIXTURE_TAGLINE)),
     )
-    assertTrue("Initial availability mapping was not shown", device.hasObject(By.text("Available")))
+    assertTrue(
+      "Initial availability mapping was not shown",
+      device.waitForAvailability("Available"),
+    )
 
     clickText(device, FIXTURE_NAME)
     assertTrue(
@@ -77,7 +83,7 @@ class ReleaseConfidenceSmokeTest {
     device.pressBack()
     assertTrue(
       "Availability edit did not flow back to the catalog",
-      device.wait(Until.hasObject(By.text("Out of stock")), UI_TIMEOUT_MS),
+      device.waitForAvailability("Out of stock"),
     )
 
     device.pressHome()
@@ -85,7 +91,24 @@ class ReleaseConfidenceSmokeTest {
     launchApp(device)
     assertTrue(
       "Room availability edit did not survive relaunch",
-      device.wait(Until.hasObject(By.text("Out of stock")), UI_TIMEOUT_MS),
+      device.waitForAvailability("Out of stock"),
+    )
+  }
+
+  // Availability belongs to the clickable beer row. Its visible badge is decorative for TalkBack.
+  private fun UiDevice.waitForAvailability(expected: String): Boolean {
+    check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+    val row = By.pkg(TARGET_PACKAGE).clickable(true).hasDescendant(By.text(FIXTURE_NAME))
+    return wait(
+      Condition<UiDevice, Boolean> { device ->
+        try {
+          device.findObject(row)?.accessibilityNodeInfo?.stateDescription?.toString() == expected
+        } catch (_: StaleObjectException) {
+          // A Room emission can replace the row between lookup and reading its state.
+          false
+        }
+      },
+      UI_TIMEOUT_MS,
     )
   }
 
