@@ -104,6 +104,7 @@ import com.simtop.billionbeers.shared.presentation.LocalOnboardingHints
 import com.simtop.billionbeers.shared.presentation.OnboardingController
 import com.simtop.billionbeers.shared.presentation.OnboardingIntroductions
 import com.simtop.billionbeers.shared.presentation.SharedBackIcon
+import com.simtop.billionbeers.shared.presentation.SharedErrorView
 import com.simtop.billionbeers.shared.presentation.SharedFilterPresetForm
 import com.simtop.billionbeers.shared.presentation.SharedIntroductionHint
 import com.simtop.billionbeers.shared.presentation.SharedOnboardingHost
@@ -148,10 +149,12 @@ sealed interface SharedAppNavigationRequest {
   data class SavedFilter(val preset: SavedFilterPreset) : SharedAppNavigationRequest
 }
 
-/** Platform slots for resources, images, rows, and errors that cannot live in common code. */
+/** Host adapters with shared defaults for actions and localized recovery. */
 data class SharedAppHost(
   val beerRow: @Composable (Beer, () -> Unit) -> Unit,
-  val errorContent: @Composable (CommonUiState.Error, () -> Unit) -> Unit,
+  val errorContent: @Composable (CommonUiState.Error, () -> Unit) -> Unit = { state, retry ->
+    SharedErrorView(message = loadErrorText(state), retryLabel = retryText(), onRetry = retry)
+  },
   val backIcon: @Composable (String) -> Unit = { SharedBackIcon(it) },
   val favoriteIcon: @Composable (Boolean, String) -> Unit = { favorite, description ->
     BrandIcon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, description)

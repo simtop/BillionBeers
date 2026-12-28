@@ -1,9 +1,7 @@
 package com.simtop.billionbeers.shared.app
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
@@ -46,7 +44,7 @@ class DetailLoadRecoveryTest : CatalogLocaleTest() {
       val fixture = Fixture()
       showShell(fixture)
       onNodeWithText("Open Audit beer").performClick()
-      onNodeWithText("Detail load failed").assertIsDisplayed()
+      onNodeWithText("Unable to load beers").assertIsDisplayed()
       runOnIdle { fixture.failReads = false }
 
       onNodeWithText("Retry").performClick()
@@ -61,7 +59,7 @@ class DetailLoadRecoveryTest : CatalogLocaleTest() {
       val fixture = Fixture()
       showShell(fixture)
       onNodeWithText("Open Audit beer").performClick()
-      onNodeWithText("Detail load failed").assertIsDisplayed()
+      onNodeWithText("Unable to load beers").assertIsDisplayed()
 
       onNodeWithText("Back").performClick()
 
@@ -84,12 +82,6 @@ class DetailLoadRecoveryTest : CatalogLocaleTest() {
           SharedAppHost(
             beerRow = { beer, click ->
               Text("Open ${beer.name}", Modifier.clickable(onClick = click))
-            },
-            errorContent = { _, retry ->
-              Column {
-                Text("Detail load failed")
-                TextButton(onClick = retry) { Text("Retry") }
-              }
             },
             backIcon = { Text(it) },
             favoriteIcon = { favorite, _ -> Text(if (favorite) "Saved" else "Unsaved") },

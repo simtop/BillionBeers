@@ -1,21 +1,12 @@
 package com.simtop.billionbeers.desktop
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
@@ -25,15 +16,9 @@ import com.simtop.billionbeers.shared.app.BeerImagePlaceholder
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
-import com.simtop.billionbeers.shared.app.loadErrorText
-import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.beerdetail.MAX_BEER_METRIC_FRACTION_DIGITS
-import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
-import com.simtop.billionbeers.shared.designsystem.controls.BrandText
-import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.OnboardingController
 import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
-import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.DefaultCoroutineDispatcherProvider
 import java.io.File
 import java.text.NumberFormat
@@ -72,7 +57,6 @@ internal val desktopHost =
   SharedAppHost(
     formatMetric = ::formatDesktopMetric,
     beerRow = { beer, onClick -> DesktopBeerRow(beer, onClick) },
-    errorContent = { state, retry -> DesktopError(state, retry) },
     imageContent = { url, description, modifier -> DesktopBeerImage(url, description, modifier) },
     detailAnimationsDisabled = false,
   )
@@ -121,27 +105,5 @@ private fun DesktopBeerImage(
       contentScale = ContentScale.Crop,
       modifier = modifier,
     )
-  }
-}
-
-@Composable
-private fun DesktopError(state: CommonUiState.Error, retry: () -> Unit) {
-  Box(
-    Modifier.fillMaxWidth().padding(BillionBeersTheme.spacing.large),
-    contentAlignment = Alignment.Center,
-  ) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement =
-        Arrangement.spacedBy(
-          BillionBeersTheme.spacing.small + BillionBeersTheme.spacing.extraSmall
-        ),
-    ) {
-      BrandText(
-        state.message ?: loadErrorText(),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      BrandButton(onClick = retry) { BrandText(retryText()) }
-    }
   }
 }

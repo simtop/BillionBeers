@@ -3,10 +3,8 @@ package com.simtop.billionbeers.iosshared
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,14 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -34,16 +29,12 @@ import com.simtop.billionbeers.shared.app.BeerImagePlaceholder
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
-import com.simtop.billionbeers.shared.app.loadErrorText
-import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
 import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
-import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.OnboardingController
-import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.runSuspendCatching
 import com.simtop.navigation.contract.PortableRoute
 import kotlinx.coroutines.CoroutineScope
@@ -147,9 +138,6 @@ private fun iosHost(
         formatMetric,
       )
     },
-    errorContent = { state, retry ->
-      IosError(state, retry, retryText(), loadErrorText())
-    },
     imageContent = { imageUrl, description, modifier ->
       IosImage(runtime, imageUrl, description, modifier)
     },
@@ -236,26 +224,5 @@ private fun IosImage(
       contentScale = ContentScale.Crop,
       modifier = modifier,
     )
-  }
-}
-
-@Composable
-private fun IosError(
-  state: CommonUiState.Error,
-  retry: () -> Unit,
-  retryText: String,
-  errorText: String,
-) {
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      BrandText(
-        state.message ?: errorText,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      BrandButton(onClick = retry) { BrandText(retryText) }
-    }
   }
 }

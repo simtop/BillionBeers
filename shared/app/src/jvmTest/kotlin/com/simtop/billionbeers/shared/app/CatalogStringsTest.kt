@@ -6,6 +6,8 @@ import billionbeers.shared.app.generated.resources.Res
 import billionbeers.shared.app.generated.resources.catalog
 import billionbeers.shared.app.generated.resources.no_results
 import billionbeers.shared.app.generated.resources.result_count
+import com.simtop.core.core.CommonUiErrorKey
+import com.simtop.core.core.CommonUiState
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +25,33 @@ class CatalogStringsTest {
       checkLocale("fr-CA", "Catalogue", "1 résultat", "2 résultats")
       checkLocale("en", "Catalog", "1 result", "2 results")
       checkLocale("de", "Catalog", "1 result", "2 results")
+    } finally {
+      Locale.setDefault(original)
+    }
+  }
+
+  @Test
+  fun explicitMessagesTakePrecedenceAndUnknownFailuresUseTheLocalizedFallback() {
+    val original = Locale.getDefault()
+    try {
+      Locale.setDefault(Locale.CANADA_FRENCH)
+      runSkikoComposeUiTest {
+        val denied = CommonUiState.Error(errorKey = CommonUiErrorKey.AccessDenied)
+        var labels = emptyList<String>()
+        setContent {
+          labels =
+            listOf(
+              loadErrorText(denied),
+              loadErrorText(denied.copy(message = "Session expirée")),
+              loadErrorText(CommonUiState.Error(errorKey = CommonUiErrorKey.FailedToLoadBeers)),
+              loadErrorText(CommonUiState.Error()),
+            )
+        }
+        runOnIdle {
+          val generic = "Impossible de charger les bières"
+          assertEquals(listOf("Accès refusé", "Session expirée", generic, generic), labels)
+        }
+      }
     } finally {
       Locale.setDefault(original)
     }
