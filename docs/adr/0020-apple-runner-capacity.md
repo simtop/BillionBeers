@@ -68,3 +68,40 @@ GitHub Support and request a costed two-worker proposal. Before changing routing
 require an approved budget and isolation review, equivalent simulator and DMG
 evidence, and a matched trial showing lower p90 wait and fewer allocation failures.
 Retain the hosted path for rollback. Never count an unassigned job as a pass.
+
+## Follow-up measurement on 2026-12-27
+
+The first 20 Mac requests since 2026-12-26 17:03:25 UTC include two confirmed
+allocation failures (10%) and no unverified outcomes. For the other 18,
+median/p90 allocation waits were 303/603 seconds and execution times were
+564.5/1,003 seconds. Reproduce with `make ci-reliability`. Count a retry
+separately for recovery. It does not contribute a new first request.
+
+### Evidence for GitHub Support
+
+In simtop/BillionBeers, two Native Tests (Apple) jobs on `macos-15` received
+hosted capacity errors after 901 seconds without a runner. Please investigate
+allocation for the following job IDs, including the repeat on December 27,
+and advise whether we can reduce these failures while keeping this image.
+All times are UTC in 2026.
+
+| First job | Unassigned interval | Subsequent requests and outcome | Time from first cancellation to green |
+|---|---|---|---|
+| [160729020169](https://github.com/simtop/BillionBeers/actions/runs/51984420306/job/160729020169) | Dec 26 17:45:44–18:00:45 | [160739186916](https://github.com/simtop/BillionBeers/actions/runs/51984420306/job/160739186916) requested 18:12:14, waited 2s, ran 17m19s | 28m50s |
+| [161251699440](https://github.com/simtop/BillionBeers/actions/runs/52147674613/job/161251699440) | Dec 27 17:51:04–18:06:05 | [161262679417](https://github.com/simtop/BillionBeers/actions/runs/52147674613/job/161262679417) unassigned 18:18:51–18:33:52. [161351673959](https://github.com/simtop/BillionBeers/actions/runs/52147674613/job/161351673959) requested 22:09:25, waited 10m03s, ran 11m39s | 4h25m02s |
+
+Recovery includes time between requests. The second recovery alone included a
+3h35m33s gap before the last request. Faster allocation cannot explain or
+eliminate the entire delay.
+
+### Two-worker quote request
+
+Please quote two concurrent isolated Apple Silicon workers for approved master
+revisions, with a private control plane and a clean environment per job. Include
+Xcode 16.4, iOS 18.5 simulator and arm64 DMG smoke support. Specify hardware,
+network isolation, reset and provisioning p90, availability and replacement
+terms, minimum commitment, monthly and per-minute charges, storage, egress,
+and image maintenance. Exclude signing credentials and shared writable state.
+Price a short matched pilot separately. Identify the cost of idle capacity.
+
+Both requests are drafts for maintainer approval. Hosted routing remains in effect.

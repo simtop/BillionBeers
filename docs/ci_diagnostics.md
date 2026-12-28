@@ -1,7 +1,7 @@
 # CI diagnostics
 
 `CI PR Diagnosis` maintains one `<!-- billionbeers-ci:diagnosis -->` bot comment per pull request.
-It reconciles when `BillionBeers CI` completes, including successful runs. It executes only reporting
+It reconciles on CI and preparation events, including successful completions. It executes only reporting
 code from the default branch, never the PR checkout,
 its build scripts, or code from an artifact. Fork PRs do not receive comment-write permissions.
 Changes to this trusted reporter take effect after merging into the default branch.
@@ -20,8 +20,12 @@ final reporter for those cases and for evidence from other jobs and previous att
 
 ## Comment lifecycle
 
-- The first actionable failure creates the comment. As other jobs finish, the **same comment**
-  updates to include their failures; it does not post a new message for each lane.
+- The first actionable failure creates the comment. The same comment updates as jobs finish.
+- **Tests passed, waiting for dependency preparation** appears after CI Gate has validated all
+  required job outcomes, including selected skips, and started checking the write result.
+  The comment links the current preparation run and names active platform lanes when available.
+  A failed or cancelled lane takes priority even while its companions are running.
+  The required gate still waits for valid proof.
 - A new commit or run attempt replaces obsolete failure details with a pending state when the
   completion reporter observes the replacement run. This is not necessarily immediate at the instant
   someone pushes or requests a rerun.
@@ -29,7 +33,7 @@ final reporter for those cases and for evidence from other jobs and previous att
   labelled with their earlier attempt. Retried jobs replace their previous executions.
 - Success replaces the failure report with a compact success message. A skipped run is labelled
   skipped, not passed. Cancellation and timeout are not presented as failed test assertions.
-- A PR that never needed a failure comment does not receive running or success-only comments.
+- Ordinary running and success states do not create comments.
   Unchanged bodies are not patched, and only this workflow's GitHub Actions bot marker is reused.
 
 Writers are serialized by repository and PR, without cancelling an active reconciliation. Completion
@@ -38,6 +42,29 @@ CI run, not its event payload. Rerunning an older run on the same commit does no
 The current head/run/attempt is checked again immediately before writing and after publication.
 GitHub does not provide an atomic comment-write/head comparison; a head change during a write is
 corrected by subsequent reconciliation rather than a strict zero-staleness guarantee.
+
+## Recovery from your terminal
+
+For an open branch in this repository, copy the entire **From your terminal** block from
+the PR diagnosis into a shell with an authenticated GitHub CLI. It includes the repository,
+so your local checkout can stay on another branch. Review the diagnosis and branch first.
+The first two commands check the live PR, branch, SHA and completed CI attempt. If either
+check fails, the shell stops. Reload the comment. The check and dispatch are separate
+requests, so avoid pushing to the branch while dispatching.
+
+| Evidence | Suggested action |
+|---|---|
+| First transient failure, such as a Maven rate limit | Retry failed jobs in the original run after the service recovers. |
+| Single interrupted job without a runner | Check for a newer commit or intentional cancellation, then retry the specific job by API ID. |
+| Missing dependency entry or missing required write | Review the artifacts first. Run Regenerate Verification Metadata in write mode on the PR branch. |
+| Changed dependency coordinates | Find the [graph review](dependabot-updates.md#accepting-an-intentional-coordinate-change) for this SHA. Approval is separate. |
+| Spotless violations | Run Format Fix on the PR branch and review its output. |
+| Failed CI on an outdated auto-merge PR | If master contains the fix, use the [targeted refresh](automatic-pr-updates.md#when-master-contains-the-fix). |
+
+The reporter never dispatches these commands. Ambiguous verification errors, policy changes
+and checksum mismatches require investigation. Test failures still include local reproduction
+commands. The CLI block is omitted on forks, incomplete evidence and unsupported branch names.
+Manual dispatch of `ci.yml` is reserved for master. PR retries use their existing run.
 
 ## Relevant evidence
 
@@ -133,12 +160,11 @@ once a successful default-branch CI run has seeded the new key.
 
 ## Runtime and verification
 
-GitHub Actions provides a workflow-level completion trigger, so the reporter does not start a
-long-lived watcher when CI merely enters `in_progress`. It polls approximately every 30 seconds after
-completion, reuses downloaded evidence, and watches for at most 15 minutes per invocation (the
-reporting job has a 20-minute timeout). If the window expires, the comment marks live reporting as
-paused; a later completion event can perform final reconciliation. One additional poll allows final
-job/artifact metadata to settle.
+The reporter listens for requested, in-progress and completed runs. It checks every
+30 seconds for up to 15 minutes. A pending dependency write extends this window to
+45 minutes with one poll per minute after the first 15 minutes. The reporting job
+times out at 50 minutes. At the deadline the comment marks live reporting as paused.
+Completion events reconcile the latest state. One extra poll lets final metadata settle.
 
 Jobs, runs, artifacts, and comments are paginated. Partial-rerun reconciliation assumes the current
 CI job display names are unique; a future matrix must keep its expanded names unique too.
@@ -210,3 +236,21 @@ optional. Cache rates exclude unknowns, including unavailable logs. Native
 counts applied components and Lint uses the Gradle dependency archive summary.
 Compare restore medians on hits only. Mac wait and execution percentiles use
 assigned first requests only. Confirmed allocation misses appear separately.
+
+## Advisory workflow review
+
+Run `zizmor --offline --format json .github/` from the repository root.
+With zizmor 1.32.0, the archive at `1af745b7` (#520) reproduced the 13 original
+findings. All 13 remained at `b4a68c8b`, alongside 14 newer findings. This review
+leaves 23 advisory findings without suppressions. The offline scan covers local
+workflow configuration. It does not check remote vulnerability data.
+
+| Finding | At #520 | Before review | Remaining | Disposition |
+|---|---:|---:|---:|---|
+| `artipacked` | 6 | 6 | 2 | Removed persisted checkout credentials in Gitleaks version checks, health reports, weekly compatibility and Dependency API Compatibility. The API job authenticates only the base fetch. CI Writeback and the branch updater still need a push key on trusted code. Keep their artifacts and checkouts isolated. |
+| `bot-conditions` | 1 | 1 | 1 | The actor warning persists. Both actor and PR author must match the GitHub.com Dependabot numeric ID. Also require a bot account, same repository, default base and the existing Gradle patch/minor metadata. An actor match alone cannot authorize auto-merge. |
+| `dangerous-triggers` | 3 | 4 | 4 | CI reporting, writeback, Mac recovery and branch updates intentionally handle workflow completions with trusted default-branch code. Treat source runs, logs and artifacts as untrusted data. Never execute PR code in a privileged consumer. |
+| `self-repository` | 3 | 16 | 16 | Local setup actions and reusable workflows intentionally follow the revision under test. Review these calls with their callers. Keep PR-controlled code outside privileged publication steps. |
+
+Revisit the accepted findings when checkout refs, permissions, credentials, artifact
+handling or publication paths change. The scanner remains advisory.

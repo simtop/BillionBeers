@@ -186,7 +186,7 @@ class ReconcileCiReportTest(unittest.TestCase):
     def test_second_verified_shutdown_requires_manual_investigation(self):
         failed = run(attempt=2, status="completed", conclusion="failure")
         lane = job(name="Regenerate verification-metadata.xml (linux)",
-                   step="Resolve and record platform lane")
+                   step="Resolve and record platform lane", attempt=2)
         companion = {"id": 11, "name": "Regenerate verification-metadata.xml (web)",
                      "conclusion": "cancelled", "started_at": None,
                      "steps": [{"name": "Resolve and record platform lane", "conclusion": "skipped",
@@ -201,7 +201,7 @@ class ReconcileCiReportTest(unittest.TestCase):
     def test_build_failure_is_not_overwritten_by_manual_shutdown_category(self):
         failed = run(attempt=2, status="completed", conclusion="failure")
         lane = job(name="Regenerate verification-metadata.xml (linux)",
-                   step="Resolve and record platform lane")
+                   step="Resolve and record platform lane", attempt=2)
         api = Mock()
         api.pages.side_effect = lambda path, key=None: ([lane] if "/attempts/" in path else [])
         api.download.return_value = b"> Task :resolve FAILED\n##[error]The runner has received a shutdown signal.\n##[error]Process completed with exit code 143.\n"
@@ -544,6 +544,96 @@ class ReconcileCiReportTest(unittest.TestCase):
         api.index = 1
         second = evidence.enrich(run(), [job()], [])
         self.assertEqual("real failure", second[0]["diagnostics"]["Run Unit Tests"]["error"])
+
+    def test_long_preparation_has_a_bounded_extended_watch(self):
+        for prep, seconds in ((None, 900), (run(number=42) | {"category": "pending"}, 2700)):
+            api = FakeApi([{"run": run()}])
+            with patch.object(MODULE, "preparation_current", return_value=prep):
+                MODULE.watch(api, 7, clock=api.clock, sleep=api.sleep, publisher=FakePublisher())
+            self.assertEqual(seconds, api.time)
+
+    def test_gate_wait_lifecycle_and_current_lane(self):
+        # Sanitized sequence from #513. Tests finish while the Apple writer is active.
+        source = run()
+        prep = run(number=42) | {"category": "pending"}
+        lane = {"name": "Regenerate verification-metadata.xml (apple)", "run_id": 42,
+                "run_attempt": 1, "head_sha": "abc", "status": "in_progress"}
+        jobs = [job(name=name, conclusion="success") for name in sorted(MODULE.CI_REQUIRED_JOBS - {
+            "CI Gate", "Track failed master CI run"})]
+        gate = {"name": "CI Gate", "status": "in_progress", "run_attempt": 1, "steps": [
+            {"name": "Require the expected CI jobs to succeed", "conclusion": "success"},
+            {"name": "Verify dependency preparation result", "status": "in_progress"}]}
+        jobs.append(gate)
+        pending = {"run": source, "jobs": jobs}
+        api = FakeApi([pending, pending, {"run": run(status="completed", conclusion="success")}])
+        real_pages = api.pages
+
+        def pages(path, key=None):
+            if path == "actions/runs/42/attempts/1/jobs":
+                return [lane, lane | {"name": "unknown job"}]
+            return real_pages(path, key)
+
+        api.pages = pages
+        publisher = FakePublisher()
+        with patch.object(MODULE, "preparation_current", side_effect=lambda *args: prep if api.index < 2 else None):
+            MODULE.watch(api, 7, budget=6, interval=1, clock=api.clock, sleep=api.sleep, publisher=publisher)
+        self.assertEqual(1, publisher.creations)
+        self.assertIn("Tests passed, waiting for dependency preparation", publisher.writes[0])
+        self.assertIn("Regenerate verification-metadata.xml (apple)", publisher.writes[0])
+        self.assertIn("https://github.test/run/42", publisher.writes[0])
+        self.assertNotIn("unknown job", publisher.writes[0])
+        self.assertIn("✅ CI passed", publisher.body)
+        self.assertNotIn("waiting for", publisher.body)
+
+        data = source | {"jobs": jobs, "preparation": prep}
+        self.assertTrue(MODULE.RENDER.waiting_for_preparation(data))
+        for changed in ({"head_sha": "old"}, {"authoritative_error": "unknown"}, {"failed_jobs": True},
+                        {"status": "completed", "category": "success"}, {"conclusion": "cancelled"}):
+            self.assertFalse(MODULE.RENDER.waiting_for_preparation(data | {"preparation": prep | changed}))
+        for invalid in (jobs[1:], jobs + [gate], [jobs[0] | {"run_attempt": 2}] + jobs[1:],
+                        [jobs[0] | {"status": "in_progress"}] + jobs[1:],
+                        [job()] + jobs[1:], jobs[:-1] + [gate | {"steps": gate["steps"][1:]}]):
+            self.assertFalse(MODULE.RENDER.waiting_for_preparation(data | {"jobs": invalid}))
+        gate["steps"][1]["status"] = "queued"
+        self.assertFalse(MODULE.RENDER.waiting_for_preparation(data))
+
+    def test_stale_lane_identity_and_early_failures_never_look_like_a_wait(self):
+        prep = run(number=42) | {"category": "pending"}
+        lane = job(name="Regenerate verification-metadata.xml (apple)")
+        for invalid in ({"run_attempt": 2}, {"head_sha": "old"}, {"run_id": 41}):
+            api = FakeApi([{"jobs": [lane | invalid]}])
+            result = MODULE.preparation_snapshot(api, prep)
+            self.assertEqual("evidence_unavailable", result["category"])
+            self.assertNotIn("active_lanes", result)
+        for conclusion in ("cancelled", "failure"):
+            api = FakeApi([{"jobs": [lane | {"conclusion": conclusion}]}])
+            result = MODULE.preparation_snapshot(api, prep)
+            body = MODULE.RENDER.render(run() | {"preparation": result}, "url", "owner/repo", "1")
+            self.assertIn("Dependency preparation needs attention", body)
+            self.assertNotIn("Tests passed", body)
+
+    def test_real_log_classification_drives_only_local_current_pr_actions(self):
+        sha = "a" * 40
+        source = pr(sha)
+        source["head"]["repo"]["full_name"] = "owner/repo"
+        source["base"]["ref"] = "master"
+        ci = run(status="completed", conclusion="failure", sha=sha)
+        for line, expected in (
+            ("artifact is not listed in the verification metadata", "regen-verification-metadata.yml"),
+            ("The following files had format violations", "format_fix.yml"),
+            ("Dependency verification failed", None),
+            ("artifact is not listed in the verification metadata. Checksum mismatch", None),
+            ("Plugin [id: 'example'] was not found (could not resolve plugin artifact 'example')", "run rerun"),
+        ):
+            for repo in ("owner/repo", "fork/repo"):
+                source["head"]["repo"]["full_name"] = repo
+                _, publisher = watch([{"pr": source, "run": ci,
+                    "jobs": [job(name="Repository Checks", step="Run Spotless Check")],
+                    "downloads": {"actions/jobs/10/logs": f"2026-09-17T12:01:30Z ##[error]{line}".encode()}}])
+                if expected and repo == "owner/repo":
+                    self.assertIn(expected, publisher.body)
+                else:
+                    self.assertNotIn("From your terminal", publisher.body)
 
 
 if __name__ == "__main__":

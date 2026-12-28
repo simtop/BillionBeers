@@ -40,13 +40,7 @@ PREPARATION_RESULT_PREFIX = "authoritative-preparation-result-"
 PREPARATION_RUN_NAME = re.compile(
     r"Dependency preparation \| mode=(write|reference|candidate) \| ref=(.+)"
 )
-CI_REQUIRED_JOBS = {
-    "Repository Checks", "Detect change scope", "Secret Scan (gitleaks)",
-    "Static Analysis (Detekt)", "Android Lint", "Dependency Guard", "Unit Tests",
-    "Web Tests (Wasm/static)", "Screenshot Tests (Paparazzi)",
-    "Instrumented Tests (Gradle Managed Device)", "Native Tests (Apple)", "CI Gate",
-    "Dependency API Compatibility", "Desktop DMG Smoke (macOS)", "Track failed master CI run",
-}
+CI_REQUIRED_JOBS = RENDER.CI_REQUIRED_JOBS
 
 
 def warning(message: str) -> None:
@@ -498,7 +492,17 @@ def preparation_snapshot(api: GitHub, run: dict | None) -> dict | None:
         data.setdefault("artifacts", [])
         return data
     jobs = api.pages(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
+    if any(job.get("run_id", run["id"]) != run["id"]
+           or job.get("run_attempt", run["run_attempt"]) != run["run_attempt"]
+           or job.get("head_sha", run.get("head_sha")) != run.get("head_sha") for job in jobs):
+        data.update(category="evidence_unavailable", authoritative_error="Mismatched preparation job identity.")
+        return data
     bad = [job for job in jobs if job.get("conclusion") in RENDER.BAD]
+    data["failed_jobs"] = bool(bad)
+    if not bad and not run.get("authoritative_error") and run.get("status") == "in_progress":
+        data["active_lanes"] = sorted(job["name"] for job in jobs
+                                      if job.get("name") in PREPARATION.LANE_JOB_NAMES
+                                      and job.get("status") == "in_progress" and not job.get("conclusion"))
     if run.get("authoritative_valid"):
         data["category"] = "success"
     elif run.get("authoritative_error"):
@@ -643,7 +647,11 @@ class Evidence:
                     warning(f"Job log unavailable: {job['id']}")
             for step in steps:
                 _, relevant, mode = RENDER.STEP_RULES.get(step["name"], RENDER.EMPTY_RULE)
-                detail = {"error": RENDER.error_excerpt(step_log(log, step)), "failures": [], "unavailable": log_unavailable}
+                output = step_log(log, step)
+                detail = {"error": RENDER.error_excerpt(output), "failures": [], "unavailable": log_unavailable,
+                          "category": PREPARATION.classify(output, step["name"]),
+                          "unlisted": any("not listed in the verification metadata" in line
+                                          for line in PREPARATION.output_lines(output))}
                 if mode:
                     for artifact in job["artifacts"]:
                         if artifact["name"] not in relevant or artifact["name"] not in {"unit-test-reports", "screenshot-test-results", "instrumented-test-reports"}:
@@ -667,6 +675,12 @@ def snapshot(api: GitHub, pr: dict, run: dict | None, evidence: Evidence) -> dic
     if run is None:
         return {"status": "queued", "head_sha": pr["head"]["sha"], "jobs": []}
     data = dict(run)
+    if (pr.get("state") == "open" and pr["base"].get("ref") == "master"
+            and (pr["head"].get("repo") or {}).get("full_name") == api.repository
+            and run.get("event") == "pull_request" and run.get("path") == ".github/workflows/ci.yml"
+            and run.get("head_sha") == pr["head"]["sha"] and same_source(pr, run, api.repository)):
+        data["local_pr"] = pr["number"]
+        data["auto_merge"] = pr.get("auto_merge") is not None and not pr.get("draft")
     attempt = run["run_attempt"]
     jobs = api.pages(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
     for job in jobs:
@@ -686,9 +700,10 @@ def snapshot(api: GitHub, pr: dict, run: dict | None, evidence: Evidence) -> dic
     return data
 
 
-def watch(api: GitHub, pr_number: int, *, budget: float = 900, interval: float = 30,
+def watch(api: GitHub, pr_number: int, *, budget: float | None = None, interval: float = 30,
           clock=time.monotonic, sleep=time.sleep, publisher=PUBLISH.publish) -> None:
-    deadline = clock() + budget
+    started = clock()
+    deadline = started + (15 * 60 if budget is None else budget)
     adopted = None
     last_data = None
     last_pr = None
@@ -727,6 +742,11 @@ def watch(api: GitHub, pr_number: int, *, budget: float = 900, interval: float =
             if pr.get("merged_at") and (not run or run.get("status") != "completed"):
                 return
             preparation = preparation_current(api, pr)
+            # The normal 15-minute window often ends before the Apple lane reaches CI Gate.
+            if budget is None and preparation and preparation.get("status") != "completed":
+                deadline = started + 45 * 60
+                if clock() - started >= 15 * 60:
+                    interval = 60
             identity = combined_generation(pr, run, preparation)
             if identity != adopted:
                 completed_observations = 0
@@ -743,6 +763,8 @@ def watch(api: GitHub, pr_number: int, *, budget: float = 900, interval: float =
             data["preparation"] = preparation_snapshot(api, preparation)
             data["mergeable_state"] = pr.get("mergeable_state")
             create = bool(RENDER.actionable_jobs(data) or data.get("conclusion") in RENDER.BAD
+                          or RENDER.waiting_for_preparation(data)
+                          or (data["preparation"] or {}).get("failed_jobs")
                           or preparation and preparation.get("conclusion") in RENDER.BAD
                           or pr.get("user", {}).get("login") == "dependabot[bot]"
                           and pr.get("mergeable_state") == "behind")

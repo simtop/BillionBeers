@@ -105,7 +105,7 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.pr_number != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     permissions:
       actions: read
       contents: read
