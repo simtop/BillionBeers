@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -81,6 +86,7 @@ import com.simtop.billionbeers.shared.beerslist.SharedBeersListContent
 import com.simtop.billionbeers.shared.designsystem.components.rememberNavigationLabel
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCircularProgressIndicator
+import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIconButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandNavigationBar
 import com.simtop.billionbeers.shared.designsystem.controls.BrandNavigationBarItem
@@ -97,6 +103,7 @@ import com.simtop.billionbeers.shared.presentation.FilterPresetFormLabels
 import com.simtop.billionbeers.shared.presentation.LocalOnboardingHints
 import com.simtop.billionbeers.shared.presentation.OnboardingController
 import com.simtop.billionbeers.shared.presentation.OnboardingIntroductions
+import com.simtop.billionbeers.shared.presentation.SharedBackIcon
 import com.simtop.billionbeers.shared.presentation.SharedFilterPresetForm
 import com.simtop.billionbeers.shared.presentation.SharedIntroductionHint
 import com.simtop.billionbeers.shared.presentation.SharedOnboardingHost
@@ -145,11 +152,17 @@ sealed interface SharedAppNavigationRequest {
 data class SharedAppHost(
   val beerRow: @Composable (Beer, () -> Unit) -> Unit,
   val errorContent: @Composable (CommonUiState.Error, () -> Unit) -> Unit,
-  val backIcon: @Composable (String) -> Unit,
-  val favoriteIcon: @Composable (Boolean, String) -> Unit,
-  val catalogNavigationIcon: @Composable (String) -> Unit = {},
-  val favoritesNavigationIcon: @Composable (String) -> Unit = {},
-  val savedFiltersNavigationIcon: @Composable (String) -> Unit = {},
+  val backIcon: @Composable (String) -> Unit = { SharedBackIcon(it) },
+  val favoriteIcon: @Composable (Boolean, String) -> Unit = { favorite, description ->
+    BrandIcon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, description)
+  },
+  val catalogNavigationIcon: @Composable (String) -> Unit = { BrandIcon(Icons.Filled.Home, it) },
+  val favoritesNavigationIcon: @Composable (String) -> Unit = {
+    BrandIcon(Icons.Filled.Favorite, it)
+  },
+  val savedFiltersNavigationIcon: @Composable (String) -> Unit = {
+    BrandIcon(Icons.AutoMirrored.Filled.List, it)
+  },
   val imageContent: @Composable (String, String?, Modifier) -> Unit,
   val onboarding: OnboardingController? = null,
   val formatMetric: (Double) -> String = { it.toString() },

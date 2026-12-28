@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,14 +36,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.app.detailStrings
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
+import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import java.io.File
 import java.util.Locale
 import javax.imageio.ImageIO
@@ -135,6 +143,54 @@ class DesktopDetailAccessibilityTest {
           .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
           .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
           .performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertEquals(1, opens) }
+      }
+    }
+  }
+
+  @Test
+  fun desktopRowsKeepCompleteMetadataAndMouseActivationAtDoubleTextSize() {
+    Locale.setDefault(Locale.FRANCE)
+    for (width in listOf(390f, 1100f)) {
+      runSkikoComposeUiTest(size = Size(width, 844f), density = Density(1f, 2f)) {
+        var opens = 0
+        val beer =
+          Beer.empty.copy(
+            name = "La grande bière de la maison",
+            tagline = "Une bière légère aux notes de citron.",
+            styleName = "Blonde",
+            breweryName = "Le Moulin",
+            abv = 4.875,
+            ibu = 21.0,
+            availability = true,
+          )
+        setContent {
+          BillionBeersTheme(darkTheme = false) { desktopHost.beerRow(beer) { opens++ } }
+        }
+        val file = File("build/qa/catalog-row-${width.toInt()}.png")
+        file.parentFile.mkdirs()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
+        for (text in
+          listOf(beer.name, beer.tagline, "Blonde · Le Moulin", "Alcool: 4,875%  ·  IBU: 21")) {
+          onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed().performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult
+          ) { getLayout ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            getLayout(layouts)
+            val layout = layouts.single()
+            assertTrue("Clipped height for $text", !layout.didOverflowHeight)
+            for (line in 0 until layout.lineCount) {
+              assertTrue("Ellipsis in $text", !layout.isLineEllipsized(line))
+              val lineWidth = layout.getLineRight(line) - layout.getLineLeft(line)
+              assertTrue("Clipped line in $text", lineWidth <= layout.size.width + 1f)
+            }
+          }
+        }
+        onNodeWithText(beer.name)
+          .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Disponible"))
+          .assert(!hasText("Disponible"))
+          .assert(!hasText("Aucune image"))
+          .performMouseInput { click() }
         runOnIdle { assertEquals(1, opens) }
       }
     }

@@ -19,7 +19,6 @@ kotlin {
   sourceSets {
     getByName("iosMain") {
       dependencies {
-        implementation(libs.composeMaterialIconsCore)
         implementation(libs.ktorClientDarwin)
         implementation(libs.sqliteBundled)
       }

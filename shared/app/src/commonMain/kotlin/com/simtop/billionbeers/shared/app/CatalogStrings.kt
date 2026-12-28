@@ -33,6 +33,7 @@ import billionbeers.shared.app.generated.resources.retry
 import billionbeers.shared.app.generated.resources.serving_temperature
 import billionbeers.shared.app.generated.resources.srm
 import billionbeers.shared.app.generated.resources.starting
+import billionbeers.shared.app.generated.resources.startup_error
 import billionbeers.shared.app.generated.resources.style_filter
 import com.simtop.billionbeers.shared.beerbrowse.BrowseStrings
 import com.simtop.billionbeers.shared.beerdetail.BeerDetailStrings
@@ -111,3 +112,5 @@ private fun availabilityText(available: Boolean): String =
 @Composable fun missingImageText(): String = stringResource(Res.string.no_image)
 
 @Composable fun startingText(): String = stringResource(Res.string.starting)
+
+@Composable fun startupErrorText(): String = stringResource(Res.string.startup_error)

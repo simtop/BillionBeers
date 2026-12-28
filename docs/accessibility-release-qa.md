@@ -8,7 +8,7 @@ Let the row name the beer and report availability once. Its artwork and visible 
 to a screen reader. A favorite action uses a localized label and a separate selected flag.
 
 - `make test` exercises the shared row at normal and double text size, including RTL, and checks
-  interactive and static cards, keyboard activation and favorite state on Desktop.
+  interactive and static cards, keyboard and mouse activation, and favorite state on Desktop.
 - `make ui-test-managed MODULE=:app` runs the screen journeys. After robot actions,
   `assertInteractiveNodesAreAccessible()` checks displayed clickable controls in the merged
   Compose tree. It reports missing labels, repeated descriptions, text repeated as a description,
@@ -18,6 +18,8 @@ to a screen reader. A favorite action uses a localized label and a separate sele
   Back and relaunch in the minified build. A separate unmerged-tree test checks the visible badge.
 - `make web-verify` reads the browser accessibility tree before and after toggling Favorite.
   It expects one button with the current action as its name and rejects a repeated description.
+  It also forces a storage failure in French, Spanish and English, clicks the translated retry
+  button and checks that the original detail link still opens.
 
 When a regression surfaces, reproduce it at the smallest level that can observe it. Exact label
 comparisons cannot predict speech or detect every paraphrase. Keyboard focus can also differ from

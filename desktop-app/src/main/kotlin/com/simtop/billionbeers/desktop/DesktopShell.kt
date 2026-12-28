@@ -3,17 +3,8 @@ package com.simtop.billionbeers.desktop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -30,20 +21,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import coil3.compose.AsyncImage
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.shared.app.BeerImagePlaceholder
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
 import com.simtop.billionbeers.shared.app.loadErrorText
-import com.simtop.billionbeers.shared.app.missingImageText
 import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.beerdetail.MAX_BEER_METRIC_FRACTION_DIGITS
-import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
-import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
-import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.OnboardingController
+import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.DefaultCoroutineDispatcherProvider
 import java.io.File
@@ -84,36 +73,7 @@ internal val desktopHost =
     formatMetric = ::formatDesktopMetric,
     beerRow = { beer, onClick -> DesktopBeerRow(beer, onClick) },
     errorContent = { state, retry -> DesktopError(state, retry) },
-    backIcon = { contentDescription ->
-      BrandIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = contentDescription)
-    },
-    favoriteIcon = { isFavorite, contentDescription ->
-      BrandIcon(
-        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-        contentDescription = contentDescription,
-      )
-    },
-    catalogNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.Filled.Home, contentDescription = contentDescription)
-    },
-    favoritesNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.Filled.Favorite, contentDescription = contentDescription)
-    },
-    savedFiltersNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.Filled.Bookmark, contentDescription = contentDescription)
-    },
-    imageContent = { imageUrl, contentDescription, modifier ->
-      if (imageUrl.isNullOrBlank()) {
-        Box(modifier, contentAlignment = Alignment.Center) { BrandText(missingImageText()) }
-      } else {
-        AsyncImage(
-          model = imageUrl,
-          contentDescription = contentDescription,
-          contentScale = ContentScale.Crop,
-          modifier = modifier,
-        )
-      }
-    },
+    imageContent = { url, description, modifier -> DesktopBeerImage(url, description, modifier) },
     detailAnimationsDisabled = false,
   )
 
@@ -127,66 +87,40 @@ private fun formatDesktopMetric(value: Double): String =
 
 @Composable
 private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
-  val spacing = BillionBeersTheme.spacing
-  val inset = spacing.small + spacing.extraSmall
-  val artwork = BillionBeersTheme.brand.beerArtworkSize
-  BrandCard(
+  SharedBeerListItem(
+    beer = beer,
+    labels =
+      catalogRowLabels(
+        formatDesktopMetric(beer.abv),
+        formatDesktopMetric(beer.ibu),
+        beer.availability,
+      ),
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = spacing.extraSmall),
-    containerColor = BillionBeersTheme.colorScheme.surface,
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(inset),
-      horizontalArrangement = Arrangement.spacedBy(inset),
-    ) {
-      if (beer.imageUrl.isBlank()) {
-        Box(
-          modifier = Modifier.width(artwork.width).height(artwork.height),
-          contentAlignment = Alignment.Center,
-        ) {
-          BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
-        }
-      } else {
-        AsyncImage(
-          model = beer.imageUrl,
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.width(artwork.width).height(artwork.height),
-        )
-      }
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
-      ) {
-        BrandText(beer.name, style = BillionBeersTheme.brand.beerTitle)
-        if (beer.tagline.isNotBlank()) {
-          BrandText(beer.tagline, style = BillionBeersTheme.typography.bodyMedium)
-        }
-        val classification = listOf(beer.styleName, beer.breweryName).filter(String::isNotBlank)
-        if (classification.isNotEmpty()) {
-          BrandText(
-            classification.joinToString(" · "),
-            style = BillionBeersTheme.typography.labelMedium,
-            color = BillionBeersTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        val labels =
-          catalogRowLabels(
-            formatDesktopMetric(beer.abv),
-            formatDesktopMetric(beer.ibu),
-            beer.availability,
-          )
-        BrandText(
-          "${labels.abv} · ${labels.ibu}",
-          style = BillionBeersTheme.typography.labelMedium,
-          color = BillionBeersTheme.colorScheme.onSurfaceVariant,
-        )
-        BrandAvailabilityBadge(
-          text = labels.availability,
-          available = beer.availability,
-        )
-      }
-    }
+    imageContent = { modifier ->
+      DesktopBeerImage(beer.imageUrl, null, modifier)
+    },
+    titleMaxLines = Int.MAX_VALUE,
+    taglineMaxLines = Int.MAX_VALUE,
+    classification =
+      listOf(beer.styleName, beer.breweryName).filter(String::isNotBlank).joinToString(" · "),
+  )
+}
+
+@Composable
+private fun DesktopBeerImage(
+  url: String?,
+  description: String?,
+  modifier: Modifier,
+) {
+  if (url.isNullOrBlank()) {
+    BeerImagePlaceholder(description, modifier)
+  } else {
+    AsyncImage(
+      model = url,
+      contentDescription = description,
+      contentScale = ContentScale.Crop,
+      modifier = modifier,
+    )
   }
 }
 

@@ -32,7 +32,6 @@ dependencies {
   implementation(project(":shared:beerdetail"))
   implementation(compose.desktop.currentOs)
   implementation(compose.material3)
-  implementation(compose.materialIconsExtended)
   implementation(libs.coil3)
   implementation(catalog.billionBeersLibrary("coil3-network"))
   implementation(catalog.billionBeersLibrary("kotlinx-coroutines-swing"))

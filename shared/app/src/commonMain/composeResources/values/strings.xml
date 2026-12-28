@@ -48,6 +48,7 @@
     <string name="brewery_founded">%1$s · founded %2$d</string>
     <string name="image_description">%1$s image</string>
     <string name="no_image">No image</string>
+    <string name="startup_error">Unable to start Billion Beers</string>
     <string name="starting">Starting Billion Beers</string>
     <plurals name="beer_count">
         <item quantity="one">%1$d beer</item>

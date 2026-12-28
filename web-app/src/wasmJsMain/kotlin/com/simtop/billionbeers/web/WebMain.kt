@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -30,9 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
@@ -41,22 +37,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.shared.app.BeerImagePlaceholder
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppNavigationEvent
 import com.simtop.billionbeers.shared.app.SharedAppNavigationRequest
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
 import com.simtop.billionbeers.shared.app.loadErrorText
-import com.simtop.billionbeers.shared.app.missingImageText
 import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.app.startingText
+import com.simtop.billionbeers.shared.app.startupErrorText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
-import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
-import com.simtop.billionbeers.shared.presentation.SharedBackIcon
 import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
 import com.simtop.core.core.CommonUiState
 import com.simtop.core.core.runSuspendCatching
@@ -91,7 +86,7 @@ fun main() {
 private sealed interface WebStartupState {
   data object Loading : WebStartupState
 
-  data class Failed(val message: String) : WebStartupState
+  data object Failed : WebStartupState
 
   data class Ready(val runtime: WebDataRuntime, val session: WebRouteSession) : WebStartupState
 }
@@ -136,14 +131,14 @@ private fun WebStartupContent() {
           )
           .start()
     ) {
-      is WebStartupResult.Failed -> state = WebStartupState.Failed(result.message)
+      is WebStartupResult.Failed -> state = WebStartupState.Failed
       is WebStartupResult.Ready -> state = WebStartupState.Ready(result.runtime, result.session)
     }
   }
 
   when (val current = state) {
     WebStartupState.Loading -> WebStartupLoading()
-    is WebStartupState.Failed -> WebStartupFailure(current.message) { attempt += 1 }
+    WebStartupState.Failed -> WebStartupFailure { attempt += 1 }
     is WebStartupState.Ready -> {
       WebShell(current.runtime, current.session)
       DisposableEffect(current.session) { onDispose { current.session.close() } }
@@ -170,13 +165,16 @@ private fun WebStartupLoading() {
 }
 
 @Composable
-private fun WebStartupFailure(message: String, retry: () -> Unit) {
+private fun WebStartupFailure(retry: () -> Unit) {
   Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      BrandText(message)
+      BrandText(
+        startupErrorText(),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+      )
       BrandButton(onClick = retry) { BrandText(retryText()) }
     }
   }
@@ -361,22 +359,6 @@ private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
     formatMetric = { formatWebMetric(it, window.navigator.language) },
     beerRow = { beer, onClick -> WebBeerRow(runtime, beer, onClick) },
     errorContent = { state, retry -> WebError(state, retry) },
-    backIcon = { description -> SharedBackIcon(description) },
-    favoriteIcon = { isFavorite, description ->
-      BrandText(
-        if (isFavorite) "♥" else "♡",
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-      )
-    },
-    catalogNavigationIcon = { description ->
-      BrandIcon(Icons.Filled.Home, contentDescription = description)
-    },
-    favoritesNavigationIcon = { description ->
-      BrandIcon(Icons.Filled.Favorite, contentDescription = description)
-    },
-    savedFiltersNavigationIcon = { description ->
-      BrandIcon(Icons.Filled.Bookmark, contentDescription = description)
-    },
     imageContent = { imageUrl, description, modifier ->
       WebImage(runtime, imageUrl, description, modifier)
     },
@@ -434,7 +416,7 @@ private fun WebImage(
   }
   val loadedBitmap = bitmap
   if (loadedBitmap == null) {
-    WebImagePlaceholder(description, modifier)
+    BeerImagePlaceholder(description, modifier)
   } else {
     Image(
       bitmap = loadedBitmap,
@@ -442,18 +424,6 @@ private fun WebImage(
       contentScale = contentScale,
       modifier = modifier,
     )
-  }
-}
-
-@Composable
-private fun WebImagePlaceholder(description: String?, modifier: Modifier) {
-  Box(
-    modifier.semantics {
-      if (description == null) hideFromAccessibility() else contentDescription = description
-    },
-    contentAlignment = Alignment.Center,
-  ) {
-    BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
   }
 }
 

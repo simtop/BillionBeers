@@ -95,37 +95,41 @@ normal-text pair below 4.5:1. `ThemeTest` checks opacity and contrast for both p
 The catalog's Metric colors demo and light/dark previews show each pair together. Availability and
 error colors are separate roles; the metric palette does not define their meaning.
 
-### Android/Web beer row
+### Beer rows on Android, Desktop and Web
 
 [SharedBeerListItem](../shared/presentation/src/commonMain/kotlin/com/simtop/billionbeers/shared/presentation/SharedBeerListItem.kt)
-owns the Android/Web card layout: title hierarchy, rounded image tile, spacing, wrapping ABV/IBU
-and availability chips, and one button action with availability state semantics. It belongs in
-`:shared:presentation` because it consumes a domain beer; generic theme tokens remain in the design
-system. Android's existing catalog previews and translations remain in
-[ComposeBeersListItem](../presentation-utils/src/main/java/com/simtop/billionbeers/presentation/android/components/ComposeBeersListItem.kt).
-Desktop and iOS still use their host rows.
+owns the card layout, rounded image tile, text hierarchy and wrapping metrics. The row opens detail
+as a single button and reports availability once as its state. It belongs in `:shared:presentation`
+because it consumes a domain beer. iOS retains its own row.
 
-Hosts supply formatted/localized labels and image content. Android retains Coil loading/shimmer
-and error resources; Web retains Fetch/Skia and its deterministic placeholder. Web list images use
-`Fit` to preserve the whole bottle; detail's image policy remains host-owned. The shared row caps
-the Android title/tagline at two/two lines, with full text in semantics and detail available through the row.
-Web retains wrapping full titles through `titleMaxLines` so the shared style does not hide beer names.
-Metric/status labels wrap rather than squeezing into a narrow fixed row.
+Hosts supply localized labels, formatted numbers and artwork. The image slot receives a modifier
+that fills the tile. The tile hides decorative artwork from accessibility services. When a
+portable host needs a placeholder, `BeerImagePlaceholder` uses the mug in decorative row tiles
+and translated text in detail. This avoids splitting words inside a 72dp tile at large text sizes.
 
-Run `make test MODULE=:shared:presentation` for compact normal/2× text, translated status, light/dark,
-RTL, image-slot sizing and row action/state checks. Run `make screenshot-verify` for Android previews
-and `make web-verify` for the production Web host and route interactions. Inspect actual host images
-alongside these checks; shared JVM renders do not establish browser or spoken screen-reader acceptance.
+- [Android](../presentation-utils/src/main/java/com/simtop/billionbeers/presentation/android/components/ComposeBeersListItem.kt)
+  keeps Coil, shimmer, native translations and previews. Titles and taglines default to two lines
+  with full text in semantics.
+- Desktop uses Coil with crop, keeps full titles and taglines, and shows style and brewery when present.
+- Web uses Fetch/Skia with a placeholder and `Fit` for the whole bottle. Titles wrap in full.
 
-### Portable Back affordance
+Run `make test MODULE=:shared:presentation` for sizing, RTL, light and dark themes, wrapping and row
+semantics. Run `make desktop-test` for keyboard and mouse activation at compact and expanded widths
+and French metadata at double text size. Android previews use `make screenshot-verify`.
+
+### Navigation and favorite icons
+
+[SharedAppHost](../shared/app/src/commonMain/kotlin/com/simtop/billionbeers/shared/app/SharedAppShell.kt)
+supplies Desktop, iOS and Web with the same core Material Home, Favorite and auto-mirrored List
+icons as Android. Favorite uses an outline when unselected and a filled heart when selected.
+The control owns the selected state. Its icon receives the localized action description.
+`SharedAppIconTest` checks the fill change, mirrored list and localized descriptions at double
+text size.
 
 [SharedBackIcon](../shared/presentation/src/commonMain/kotlin/com/simtop/billionbeers/shared/presentation/SharedBackIcon.kt)
-provides a 24dp vector Back arrow for Web's host slot, tinted with the local content color and
-automatically mirrored in RTL. Its localized description remains in semantics. It avoids the
-font-fallback dependency of a text arrow; Desktop and Android retain their platform icon providers.
-`BackIconRenderTest` checks rendered arrowhead/shaft pixels, description, fixed size and absence of
-glyph text at normal/2× text in LTR/RTL. Browser smoke still checks real Back/history actions;
-inspect early-frame Web captures to verify the reported transient symptom.
+provides the portable 24dp Back vector. Android uses its auto-mirrored Material arrow.
+`BackIconRenderTest` verifies direction, size, description and visible pixels at normal and double
+text size. `make web-verify` exercises Back, browser history and the accessible favorite action.
 
 ### Reusable component states
 

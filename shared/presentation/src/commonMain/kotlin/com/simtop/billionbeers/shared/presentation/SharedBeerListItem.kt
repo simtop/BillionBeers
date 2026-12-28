@@ -23,11 +23,11 @@ import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 @Immutable data class BeerListItemLabels(val abv: String, val ibu: String, val availability: String)
 
 /**
- * Supported Android/Web beer row: one button with merged beer text and availability state.
- * Metrics/status wrap; the title defaults to two lines and the tagline to two. Hosts can retain a
- * longer title policy. Full text stays in semantics and the row opens detail. Hosts supply
- * localized labels and an image slot that honors its modifier. The rounded portrait tile owns
- * geometry; loading, failure and decoding stay in the host.
+ * Shared beer row: one button with merged beer text and availability state. Metrics/status wrap;
+ * title and tagline default to two lines each. Hosts can show longer copy and optional
+ * style/brewery text. Full text stays in semantics and the row opens detail. Hosts supply localized
+ * labels and an image slot that honors its modifier. The rounded portrait tile owns geometry;
+ * loading, failure and decoding stay in the host.
  */
 @Composable
 // The host image slot and title policy are explicit parts of this UI boundary.
@@ -39,6 +39,8 @@ fun SharedBeerListItem(
   imageContent: @Composable (Modifier) -> Unit,
   modifier: Modifier = Modifier,
   titleMaxLines: Int = 2,
+  taglineMaxLines: Int = 2,
+  classification: String = "",
 ) {
   BrandCard(
     onClick = onClick,
@@ -88,15 +90,24 @@ fun SharedBeerListItem(
           overflow = TextOverflow.Ellipsis,
         )
 
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.extraSmall))
-
-        BrandText(
-          text = beer.tagline,
-          style = BillionBeersTheme.typography.bodyMedium,
-          color = BillionBeersTheme.colorScheme.onSurfaceVariant,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
+        if (beer.tagline.isNotBlank()) {
+          Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.extraSmall))
+          BrandText(
+            text = beer.tagline,
+            style = BillionBeersTheme.typography.bodyMedium,
+            color = BillionBeersTheme.colorScheme.onSurfaceVariant,
+            maxLines = taglineMaxLines,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        if (classification.isNotBlank()) {
+          Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.extraSmall))
+          BrandText(
+            text = classification,
+            style = BillionBeersTheme.typography.labelMedium,
+            color = BillionBeersTheme.colorScheme.onSurfaceVariant,
+          )
+        }
 
         Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.small))
 

@@ -3,7 +3,7 @@ package com.simtop.billionbeers.web
 import kotlinx.coroutines.CancellationException
 
 internal sealed interface WebStartupResult<out Runtime, out Session> {
-  data class Failed(val message: String) : WebStartupResult<Nothing, Nothing>
+  data class Failed(val cause: Throwable) : WebStartupResult<Nothing, Nothing>
 
   data class Ready<Runtime, Session>(val runtime: Runtime, val session: Session) :
     WebStartupResult<Runtime, Session>
@@ -21,7 +21,7 @@ internal class WebStartupCoordinator<Runtime, Session>(
       } catch (error: CancellationException) {
         throw error
       } catch (error: Throwable) {
-        return WebStartupResult.Failed(error.message ?: "Unable to start the Web app")
+        return WebStartupResult.Failed(error)
       }
 
     return try {
@@ -31,7 +31,7 @@ internal class WebStartupCoordinator<Runtime, Session>(
       throw error
     } catch (error: Throwable) {
       closeRuntime(runtime)
-      WebStartupResult.Failed(error.message ?: "Unable to start the Web app")
+      WebStartupResult.Failed(error)
     }
   }
 }
