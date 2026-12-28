@@ -227,6 +227,18 @@ async function clickControl(devtools, label) {
   }
 }
 
+// Inspect the browser's computed accessible name, including any contribution from the heart glyph.
+async function assertFavoriteAction(devtools, label) {
+  await waitFor(devtools, `${accessibilityNodesExpression()}.some(node =>
+    node.getAttribute('aria-label') === ${JSON.stringify(label)})`);
+  const { nodes } = await devtools.send('Accessibility.getFullAXTree');
+  const actions = nodes.filter(node =>
+    !node.ignored && node.role?.value === 'button' && /to favorites|from favorites/i.test(node.name?.value));
+  if (actions.length !== 1 || actions[0].name.value !== label || actions[0].description?.value === label) {
+    throw new Error(`Expected one favorite button named "${label}" without a repeated description`);
+  }
+}
+
 async function focusNativeEditor(devtools) {
   const focusExpression = `(() => {
     let active = document.activeElement;
@@ -758,6 +770,12 @@ async function main(compressed) {
         ? 'detail'
         : '';
     })()`);
+
+    await assertFavoriteAction(devtools, 'Add to favorites');
+    await clickControl(devtools, 'Add to favorites');
+    await assertFavoriteAction(devtools, 'Remove from favorites');
+    await clickControl(devtools, 'Remove from favorites');
+    await assertFavoriteAction(devtools, 'Add to favorites');
 
     await devtools.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 850, deviceScaleFactor: 1, mobile: false });
     await new Promise(resolve => setTimeout(resolve, 300));

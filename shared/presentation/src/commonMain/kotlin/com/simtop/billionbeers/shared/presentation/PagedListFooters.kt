@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -73,12 +72,7 @@ private fun LoadMoreRetryFooter(
       color = BillionBeersTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
-    BrandTextButton(
-      onClick = onRetry,
-      modifier = Modifier.semantics { contentDescription = retryLabel },
-    ) {
-      BrandText(text = retryLabel)
-    }
+    BrandTextButton(onClick = onRetry) { BrandText(text = retryLabel) }
   }
 }
 

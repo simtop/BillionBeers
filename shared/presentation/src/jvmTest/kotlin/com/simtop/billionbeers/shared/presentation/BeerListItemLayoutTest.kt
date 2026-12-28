@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -12,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -68,6 +72,10 @@ class BeerListItemLayoutTest {
     )
   }
 
+  // Simulate a host accidentally adding an image description to an already named row.
+  private fun Modifier.labelledPhoto(name: String) =
+    testTag("host_image").semantics { contentDescription = "Photo of $name" }
+
   private fun checkRow(
     dark: Boolean,
     fontScale: Float,
@@ -96,7 +104,7 @@ class BeerListItemLayoutTest {
                   if (beer.availability) "Disponible" else "Rupture de stock",
                 ),
               onClick = { clicks++ },
-              imageContent = { modifier -> Box(modifier.testTag("host_image")) },
+              imageContent = { modifier -> Box(modifier.labelledPhoto(beer.name)) },
               titleMaxLines = titleMaxLines,
             )
           }
@@ -137,6 +145,8 @@ class BeerListItemLayoutTest {
   private fun SemanticsNodeInteraction.assertStatusAndClick(status: String) =
     assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
       .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status))
+      .assert(!hasText(status))
+      .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
       .performClick()
 
   private fun SemanticsNodeInteraction.assertCompleteMetadata(label: String, fontScale: Float) =
