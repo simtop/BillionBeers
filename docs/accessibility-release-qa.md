@@ -1,8 +1,28 @@
 # Accessibility release QA
 
-This checklist is the manual complement to Compose semantics tests and screenshot coverage. It is not
-replaced by an instrumented test: release candidates must be exercised with TalkBack and a hardware
-keyboard on real devices.
+## Automated checks first
+
+Use `BrandCard(onClick = …)` for a card that opens a destination. The design system supplies the
+button role. A static card can contain independent controls without becoming a button itself.
+Let the row name the beer and report availability once. Its artwork and visible badge are decorative
+to a screen reader. A favorite action uses a localized label and a separate selected flag.
+
+- `make test` exercises the shared row at normal and double text size, including RTL, and checks
+  interactive and static cards, keyboard activation and favorite state on Desktop.
+- `make ui-test-managed MODULE=:app` runs the screen journeys. After robot actions,
+  `assertInteractiveNodesAreAccessible()` checks displayed clickable controls in the merged
+  Compose tree. It reports missing labels, repeated descriptions, text repeated as a description,
+  state repeated as a label and small targets. Call it explicitly after a screen settles if the
+  test navigates without a robot. It only inspects the states the test reaches.
+- `make release-smoke` checks the named beer's Android accessibility state through an edit,
+  Back and relaunch in the minified build. A separate unmerged-tree test checks the visible badge.
+- `make web-verify` reads the browser accessibility tree before and after toggling Favorite.
+  It expects one button with the current action as its name and rejects a repeated description.
+
+When a regression surfaces, reproduce it at the smallest level that can observe it. Exact label
+comparisons cannot predict speech or detect every paraphrase. Keyboard focus can also differ from
+screen-reader focus. For release candidates, use TalkBack and a hardware keyboard on real devices
+to verify those behaviors and the remaining matrix below.
 
 ## Matrix
 
@@ -67,7 +87,8 @@ its trigger. The state-aware drawer sheet handles Back without leaving the curre
 The production-host regressions in
 [MainActivityComposeTest](../app/src/androidTest/java/com/simtop/billionbeers/MainActivityComposeTest.kt)
 check that Tab reaches a populated Search result without focusing off-screen controls, Enter opens
-detail, and traversal/Space activation remain usable after Back. A second case checks that an
+detail, and Back restores focus so Space can reopen the same row without another Tab. The test
+checks focus again on the second return. A second case checks that an
 unrevealed drawer does not open on swipe, while the revealed trigger opens its controls and Back
 closes them. Run the bounded cases on a selected disposable device:
 

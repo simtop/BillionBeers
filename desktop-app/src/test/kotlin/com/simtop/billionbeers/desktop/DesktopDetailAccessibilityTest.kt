@@ -2,14 +2,17 @@ package com.simtop.billionbeers.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -34,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.app.detailStrings
 import com.simtop.billionbeers.shared.beerdetail.SharedBeerDetailContent
+import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
+import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import java.io.File
 import java.util.Locale
 import javax.imageio.ImageIO
@@ -98,6 +105,22 @@ class DesktopDetailAccessibilityTest {
       file.parentFile.mkdirs()
       ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
     }
+
+  @Test
+  fun brandCardOnlyExposesAButtonWhenInteractive() = runSkikoComposeUiTest {
+    setContent {
+      Column {
+        BrandCard(onClick = {}) { BrandText("Open catalog") }
+        BrandCard(modifier = Modifier.testTag("summary")) { BrandText("Catalog summary") }
+      }
+    }
+    onNodeWithText("Open catalog")
+      .assertHasClickAction()
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+    onNodeWithTag("summary")
+      .assertHasNoClickAction()
+      .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Role))
+  }
 
   @Test
   fun keyboardCanOpenCatalogRowAtBothWidths() {

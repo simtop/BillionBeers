@@ -9,9 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +52,6 @@ fun SharedBeerListItem(
         .testTag("beer_list_item")
         .minimumInteractiveComponentSize()
         .semantics {
-          role = Role.Button
           stateDescription = labels.availability
         },
     containerColor = BillionBeersTheme.colorScheme.surface,
@@ -67,7 +64,9 @@ fun SharedBeerListItem(
     ) {
       Box(
         modifier =
-          Modifier.width(BillionBeersTheme.brand.beerArtworkSize.width)
+          // The row already names the beer. Host artwork must never add a second label.
+          Modifier.clearAndSetSemantics {}
+            .width(BillionBeersTheme.brand.beerArtworkSize.width)
             .height(BillionBeersTheme.brand.beerArtworkSize.height)
             .clip(
               RoundedCornerShape(

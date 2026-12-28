@@ -30,12 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import androidx.lifecycle.Lifecycle
@@ -367,12 +365,7 @@ private fun webHost(runtime: WebDataRuntime, session: WebRouteSession) =
     favoriteIcon = { isFavorite, description ->
       BrandText(
         if (isFavorite) "♥" else "♡",
-        modifier =
-          Modifier.semantics {
-            contentDescription = description
-            role = Role.Button
-            stateDescription = description
-          },
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
       )
     },
     catalogNavigationIcon = { description ->

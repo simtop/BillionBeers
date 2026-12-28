@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -43,15 +44,13 @@ open class BaseTestRobot(
   }
 
   /**
-   * Fails if any node a user can activate reaches a screen reader unlabelled - no
-   * `contentDescription`, no text, no editable text. That is the single most common Compose
-   * accessibility defect, and it is invisible to every other rung of the ladder: an
+   * Check each displayed action for missing or redundant labels. For example, an
    * `Icon(contentDescription = null)` inside an `IconButton` renders identically and passes
    * screenshot verification.
    *
    * Read against the *merged* semantics tree on purpose. A clickable `Row` holding a `Text` owns no
-   * label of its own but merges its children's, which is exactly what TalkBack announces - checking
-   * the unmerged tree would flag every such row as a false positive.
+   * label of its own but merges the text of its children into one control. Checking the unmerged
+   * tree would flag every such row as a false positive.
    *
    * Why this and not the Accessibility Test Framework, which is the usual recipe (Espresso's
    * `AccessibilityChecks.enable()`, or ATF behind Compose's `composeAccessibilityValidator`):
@@ -66,11 +65,8 @@ open class BaseTestRobot(
   fun assertEveryClickableIsLabelled() = withIdleSemantics {
     val candidates =
       composeTestRule.onAllNodes(
-        SemanticsMatcher("clickable node with no screen-reader label") { node ->
-          node.config.contains(SemanticsActions.OnClick) &&
-            node.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() &&
-            node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() &&
-            node.config.getOrNull(SemanticsProperties.EditableText) == null
+        SemanticsMatcher("clickable node with missing or redundant accessibility labels") { node ->
+          node.config.contains(SemanticsActions.OnClick) && node.config.labelIssue() != null
         }
       )
 
@@ -78,25 +74,49 @@ open class BaseTestRobot(
     // drawer, a lazy list's prefetched rows - and a screen reader cannot reach those either, so
     // flagging them would report defects no user can hit. Filtered here rather than in the matcher
     // because isDisplayed() is defined on the interaction, not on the node.
-    val unlabelled =
+    val violations =
       (0 until candidates.fetchSemanticsNodes().size)
         .map { candidates[it] }
         .filter {
           it.isDisplayed()
         }
 
-    if (unlabelled.isNotEmpty()) {
+    if (violations.isNotEmpty()) {
       val detail =
-        unlabelled.joinToString("\n") { interaction ->
+        violations.joinToString("\n") { interaction ->
           val node = interaction.fetchSemanticsNode()
           "  - node ${node.id}, testTag=" +
             "${node.config.getOrNull(SemanticsProperties.TestTag) ?: "(none)"}, " +
             "role=${node.config.getOrNull(SemanticsProperties.Role)}, " +
-            "bounds=${node.boundsInRoot}"
+            "bounds=${node.boundsInRoot}, ${node.config.labelIssue()}"
         }
       throw AssertionError(
-        "${unlabelled.size} clickable node(s) reach a screen reader with no label:\n$detail"
+        "${violations.size} clickable node(s) have missing or redundant accessibility labels:\n$detail"
       )
+    }
+  }
+
+  // Compare exact labels within one control. Repeated words, sibling rows and user-entered
+  // text are not evidence of duplicate announcements.
+  private fun SemanticsConfiguration.labelIssue(): String? {
+    if (contains(SemanticsProperties.EditableText)) return null
+    val descriptions =
+      getOrNull(SemanticsProperties.ContentDescription)
+        .orEmpty()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    val text =
+      getOrNull(SemanticsProperties.Text)
+        .orEmpty()
+        .map { it.text.trim() }
+        .filter { it.isNotEmpty() }
+    val state = getOrNull(SemanticsProperties.StateDescription)?.trim()
+    return when {
+      descriptions.isEmpty() && text.isEmpty() -> "missing label"
+      descriptions.distinct().size != descriptions.size -> "repeated content description"
+      descriptions.any { it in text } -> "content description repeats text"
+      state != null && (state in descriptions || state in text) -> "state repeats label"
+      else -> null
     }
   }
 

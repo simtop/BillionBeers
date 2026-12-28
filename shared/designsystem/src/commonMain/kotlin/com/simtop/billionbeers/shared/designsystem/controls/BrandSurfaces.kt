@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
@@ -35,7 +38,7 @@ fun BrandCard(
   else
     Card(
       onClick = onClick,
-      modifier = modifier,
+      modifier = modifier.semantics { role = Role.Button },
       shape = shape,
       colors = colors,
       elevation = elevation,

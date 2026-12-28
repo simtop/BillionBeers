@@ -1,7 +1,6 @@
 package com.simtop.billionbeers.iosshared
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,12 +29,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -201,14 +198,11 @@ private fun IosBeerRow(
   val labels = catalogRowLabels(formatMetric(beer.abv), formatMetric(beer.ibu), beer.availability)
   val availability = labels.availability
   BrandCard(
+    onClick = onClick,
     modifier =
-      Modifier.fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 4.dp)
-        .clickable(onClick = onClick)
-        .semantics(mergeDescendants = true) {
-          role = Role.Button
-          stateDescription = availability
-        },
+      Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).semantics {
+        stateDescription = availability
+      },
     containerColor = BillionBeersTheme.colorScheme.surface,
   ) {
     Row(
