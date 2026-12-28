@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
 import com.simtop.billionbeers.core.designsystem.component.AccessibilityMatrixPreview
 import com.simtop.billionbeers.core.designsystem.component.PreviewLightDark
 import com.simtop.billionbeers.core.designsystem.component.shimmerBrush
@@ -76,6 +77,7 @@ import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.domain.models.BeersQuery
 import com.simtop.billionbeers.presentation.android.R as PresentationUtilsR
 import com.simtop.billionbeers.presentation.android.components.ComposeBeersListItem
+import com.simtop.billionbeers.presentation.android.components.ComposeEmptyCatalogView
 import com.simtop.billionbeers.presentation.android.components.ComposeErrorView
 import com.simtop.billionbeers.presentation.android.components.ComposeSaveFilterAction
 import com.simtop.billionbeers.presentation.android.components.ComposeSaveFilterForm
@@ -179,6 +181,9 @@ fun BeersListContent(
   val keyboard = LocalSoftwareKeyboardController.current
   val catalogListState = rememberLazyListState()
   val searchListState = rememberLazyListState()
+  var openedResult by rememberSaveable(searchQuery) { mutableStateOf<String?>(null) }
+  // Snapshot only on entry. Selecting a beer in a two-pane layout must not steal detail focus.
+  var returningResult by remember(searchQuery) { mutableStateOf(openedResult) }
   val closeSearch: () -> Unit = {
     searchExpanded = false
     saveFilter.close()
@@ -190,7 +195,7 @@ fun BeersListContent(
     if (saveFilter.expanded) saveFilter.close() else closeSearch()
   }
   LaunchedEffect(activeSearchQuery) {
-    if (activeSearchQuery != null) searchListState.scrollToItem(0)
+    if (activeSearchQuery != null && returningResult == null) searchListState.scrollToItem(0)
   }
   Scaffold(
     modifier = modifier,
@@ -229,6 +234,7 @@ fun BeersListContent(
     Column(Modifier.fillMaxSize().padding(top = paddingValues.calculateTopPadding())) {
       if (searchExpanded) {
         CatalogSearchField(
+          requestInitialFocus = returningResult == null,
           query = searchQuery,
           onQueryChange = onSearchQueryChange,
           onSubmit = onSearchSubmit,
@@ -250,32 +256,33 @@ fun BeersListContent(
       }
       SharedBeersListContent(
         viewState = viewState,
-        beerRow = { beer -> ComposeBeersListItem(beer = beer, onClick = onBeerClick) },
+        beerRow = { beer ->
+          CatalogBeerRow(
+            beer = beer,
+            restoreFocus = beer.id == returningResult,
+            onRestored = {
+              returningResult = null
+              openedResult = null
+            },
+            onClick = {
+              if (searchExpanded) openedResult = it.id
+              onBeerClick(it)
+            },
+          )
+        },
         loadingContent = { BeersListSkeleton(modifier = Modifier.padding(stateContentPadding)) },
         emptyContent = { retry ->
-          if (activeSearchQuery != null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-              Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(24.dp),
-              ) {
-                BrandText(
-                  stringResource(R.string.beers_search_no_results),
-                  style = BillionBeersTheme.typography.titleMedium,
-                )
-                BrandTextButton(onClick = { onSearchQueryChange("") }) {
-                  BrandText(stringResource(R.string.beers_clear_search))
-                }
-              }
-            }
-          } else {
-            ComposeErrorView(onRetry = retry, modifier = Modifier.padding(stateContentPadding))
-          }
+          EmptyCatalog(
+            searching = activeSearchQuery != null,
+            onClear = { onSearchQueryChange("") },
+            onRetry = retry,
+          )
         },
         errorContent = { error, retry ->
           val errorMessage = error.resolvedMessage()
           ComposeErrorView(
-            message = errorMessage ?: stringResource(PresentationUtilsR.string.empty_state),
+            message =
+              errorMessage ?: stringResource(PresentationUtilsR.string.error_failed_to_load_beers),
             onRetry = retry,
             modifier = Modifier.padding(stateContentPadding),
           )
@@ -372,7 +379,50 @@ private fun CatalogHeader(
 }
 
 @Composable
+private fun EmptyCatalog(searching: Boolean, onClear: () -> Unit, onRetry: () -> Unit) {
+  if (!searching) {
+    ComposeEmptyCatalogView(onRetry = onRetry)
+    return
+  }
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.padding(BillionBeersTheme.spacing.large),
+    ) {
+      BrandText(
+        stringResource(R.string.beers_search_no_results),
+        style = BillionBeersTheme.typography.titleMedium,
+      )
+      BrandTextButton(onClick = onClear) { BrandText(stringResource(R.string.beers_clear_search)) }
+    }
+  }
+}
+
+@Composable
+private fun CatalogBeerRow(
+  beer: Beer,
+  restoreFocus: Boolean,
+  onRestored: () -> Unit,
+  onClick: (Beer) -> Unit,
+) {
+  val modifier =
+    if (restoreFocus) {
+      val requester = remember { FocusRequester() }
+      val lifecycle = LocalLifecycleOwner.current.lifecycle
+      LaunchedEffect(lifecycle, beer.id) {
+        lifecycle.withResumed {
+          requester.requestFocus()
+          onRestored()
+        }
+      }
+      Modifier.focusRequester(requester)
+    } else Modifier
+  ComposeBeersListItem(beer = beer, modifier = modifier, onClick = onClick)
+}
+
+@Composable
 private fun CatalogSearchField(
+  requestInitialFocus: Boolean,
   query: String,
   onQueryChange: (String) -> Unit,
   onSubmit: () -> Unit,
@@ -383,7 +433,7 @@ private fun CatalogSearchField(
   val keyboard = LocalSoftwareKeyboardController.current
   val inspectionMode = LocalInspectionMode.current
   LaunchedEffect(Unit) {
-    if (!inspectionMode) {
+    if (requestInitialFocus && !inspectionMode) {
       focusRequester.requestFocus()
       keyboard?.show()
     }

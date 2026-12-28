@@ -1,6 +1,5 @@
 package com.simtop.billionbeers.desktop
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
@@ -31,7 +34,6 @@ import coil3.compose.AsyncImage
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
-import com.simtop.billionbeers.shared.app.beerImageDescription
 import com.simtop.billionbeers.shared.app.catalogRowLabels
 import com.simtop.billionbeers.shared.app.loadErrorText
 import com.simtop.billionbeers.shared.app.missingImageText
@@ -127,18 +129,24 @@ private fun formatDesktopMetric(value: Double): String =
 
 @Composable
 private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
+  val spacing = BillionBeersTheme.spacing
+  val inset = spacing.small + spacing.extraSmall
+  val artwork = BillionBeersTheme.brand.beerArtworkSize
   BrandCard(
+    onClick = onClick,
     modifier =
-      Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable { onClick() },
+      Modifier.fillMaxWidth().padding(horizontal = inset, vertical = spacing.extraSmall).semantics {
+        role = Role.Button
+      },
     containerColor = BillionBeersTheme.colorScheme.surface,
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxWidth().padding(inset),
+      horizontalArrangement = Arrangement.spacedBy(inset),
     ) {
       if (beer.imageUrl.isBlank()) {
         Box(
-          modifier = Modifier.width(72.dp).height(96.dp),
+          modifier = Modifier.width(artwork.width).height(artwork.height),
           contentAlignment = Alignment.Center,
         ) {
           BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
@@ -146,14 +154,14 @@ private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
       } else {
         AsyncImage(
           model = beer.imageUrl,
-          contentDescription = beerImageDescription(beer.name),
+          contentDescription = null,
           contentScale = ContentScale.Crop,
-          modifier = Modifier.width(72.dp).height(96.dp),
+          modifier = Modifier.width(artwork.width).height(artwork.height),
         )
       }
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
       ) {
         BrandText(beer.name, style = BillionBeersTheme.brand.beerTitle)
         if (beer.tagline.isNotBlank()) {
@@ -189,12 +197,21 @@ private fun DesktopBeerRow(beer: Beer, onClick: () -> Unit) {
 
 @Composable
 private fun DesktopError(state: CommonUiState.Error, retry: () -> Unit) {
-  Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+  Box(
+    Modifier.fillMaxWidth().padding(BillionBeersTheme.spacing.large),
+    contentAlignment = Alignment.Center,
+  ) {
     Column(
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement =
+        Arrangement.spacedBy(
+          BillionBeersTheme.spacing.small + BillionBeersTheme.spacing.extraSmall
+        ),
     ) {
-      BrandText(state.message ?: loadErrorText())
+      BrandText(
+        state.message ?: loadErrorText(),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+      )
       BrandButton(onClick = retry) { BrandText(retryText()) }
     }
   }

@@ -7,8 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -43,8 +47,15 @@ class BeerRowLargeTextTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     for (resource in
       listOf(PresentationR.string.beer_available, PresentationR.string.beer_out_of_stock)) {
+      val status = context.getString(resource)
       compose
-        .onNodeWithText(context.getString(resource))
+        .onNodeWithTag("beer_list_item")
+        .assert(hasText(beer.name))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status))
+        .assert(!hasText(status))
+      compose
+        .onNodeWithText(status, useUnmergedTree = true)
         .assertIsDisplayed()
         .assertWidthIsAtLeast(60.dp)
       val rowHeight =

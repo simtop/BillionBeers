@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.simtop.billionbeers.core.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.presentation.android.R as PresentationUtilsR
 import com.simtop.billionbeers.testing.android.withFailureScreenshot
 import com.simtop.billionbeers.testing.domain.fakeBeerModel
 import com.simtop.core.core.CommonUiState
@@ -121,25 +122,45 @@ class BeersListPagingUiTest {
     )
   }
 
-  @Test
-  fun screenErrorsAreAnnouncedPolitely() {
-    val message = "The catalog could not be refreshed."
+  private fun showCatalogState(
+    state: CommonUiState<PagedListUiModel<Beer>>,
+    onRetry: () -> Unit = {},
+  ) {
     composeTestRule.setContent {
       BillionBeersTheme {
         BeersListContent(
-          viewState = CommonUiState.Error(message = message),
+          viewState = state,
           onBeerClick = {},
           onSearchClick = {},
           onBrowseClick = {},
           onSaveQuery = { false },
           onScrollToBottom = {},
           onRefresh = {},
-          onRetry = {},
+          onRetry = onRetry,
           onRetryLoadMore = {},
         )
       }
     }
+  }
 
+  @Test
+  fun emptyCatalogAnnouncesAnEmptyResultAndOffersRetry() {
+    var attempts = 0
+    showCatalogState(CommonUiState.Empty) { attempts++ }
+    beersList(composeTestRule) {
+      val message = string(PresentationUtilsR.string.browse_no_beers)
+      assertTextIsDisplayed(message)
+      assertTextHasLiveRegion(message, LiveRegionMode.Polite)
+      clickOnNodeWithText(string(PresentationUtilsR.string.retry))
+      waitForIdle()
+    }
+    assertEquals(1, attempts)
+  }
+
+  @Test
+  fun screenErrorsAreAnnouncedPolitely() {
+    val message = "The catalog could not be refreshed."
+    showCatalogState(CommonUiState.Error(message = message))
     beersList(composeTestRule) {
       assertTextIsDisplayed(message)
       assertTextHasLiveRegion(message, LiveRegionMode.Polite)

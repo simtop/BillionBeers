@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -25,6 +27,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.simtop.billionbeers.domain.models.Beer
@@ -96,41 +100,67 @@ class DesktopDetailAccessibilityTest {
     }
 
   @Test
-  fun backAndFavoriteButtonsExposeLabelsRolesAndUpdatedState() = runSkikoComposeUiTest {
-    var beer by mutableStateOf(Beer.empty.copy(name = "QA accessibility beer"))
-    var backClicks = 0
-    setContent {
-      SharedBeerDetailContent(
-        beer = beer,
-        strings = detailStrings(desktopHost.formatMetric),
-        onBackClick = { backClicks++ },
-        onToggleAvailability = {},
-        onToggleFavorite = { beer = beer.copy(isFavorite = !beer.isFavorite) },
-        backIcon = desktopHost.backIcon,
-        favoriteIcon = desktopHost.favoriteIcon,
-        imageContent = desktopHost.imageContent,
-        animationsDisabled = true,
-      )
+  fun keyboardCanOpenCatalogRowAtBothWidths() {
+    for (size in listOf(Size(390f, 844f), Size(1100f, 800f))) {
+      runSkikoComposeUiTest(size = size) {
+        var opens = 0
+        val beer = Beer.empty.copy(name = "Keyboard Porter", imageUrl = "file:///missing.png")
+        setContent { desktopHost.beerRow(beer) { opens++ } }
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        onNodeWithText(beer.name)
+          .assertIsFocused()
+          .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+          .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+          .performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertEquals(1, opens) }
+      }
     }
+  }
 
-    onAllNodesWithContentDescription("Back").assertCountEquals(1)
-    onNodeWithContentDescription("Back")
-      .assertIsDisplayed()
-      .assertHasClickAction()
-      .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-      .performClick()
-    runOnIdle { assertEquals(1, backClicks) }
+  @Test
+  fun backAndFavoriteButtonsExposeLabelsRolesAndUpdatedState() {
+    checkDetailButtons(Size(390f, 844f))
+    checkDetailButtons(Size(1100f, 800f))
+  }
 
-    for (label in listOf("Add to favorites", "Remove from favorites")) {
-      onAllNodesWithContentDescription(label).assertCountEquals(1)
-      onNodeWithContentDescription(label)
+  private fun checkDetailButtons(size: Size) =
+    runSkikoComposeUiTest(size = size) {
+      var beer by mutableStateOf(Beer.empty.copy(name = "QA accessibility beer"))
+      var backClicks = 0
+      setContent {
+        SharedBeerDetailContent(
+          beer = beer,
+          strings = detailStrings(desktopHost.formatMetric),
+          onBackClick = { backClicks++ },
+          onToggleAvailability = {},
+          onToggleFavorite = { beer = beer.copy(isFavorite = !beer.isFavorite) },
+          backIcon = desktopHost.backIcon,
+          favoriteIcon = desktopHost.favoriteIcon,
+          imageContent = desktopHost.imageContent,
+          animationsDisabled = true,
+        )
+      }
+
+      onAllNodesWithContentDescription("Back").assertCountEquals(1)
+      onNodeWithContentDescription("Back")
         .assertIsDisplayed()
         .assertHasClickAction()
         .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
         .performClick()
+      runOnIdle { assertEquals(1, backClicks) }
+
+      for ((label, selected) in
+        listOf("Add to favorites" to false, "Remove from favorites" to true)) {
+        onAllNodesWithContentDescription(label).assertCountEquals(1)
+        onNodeWithContentDescription(label)
+          .assertIsDisplayed()
+          .assertHasClickAction()
+          .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+          .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, selected))
+          .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+          .performClick()
+      }
+      onNodeWithContentDescription("Add to favorites").assertIsDisplayed()
+      runOnIdle { assertEquals(false, beer.isFavorite) }
     }
-    onNodeWithContentDescription("Add to favorites").assertIsDisplayed()
-    runOnIdle { assertEquals(false, beer.isFavorite) }
-  }
 }

@@ -1,6 +1,11 @@
 package com.simtop.billionbeers.robots
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
 import com.simtop.billionbeers.presentation.android.R
 import com.simtop.billionbeers.testing.android.BaseTestRobot
 import com.simtop.feature.beerslist.R as BeersListR
@@ -8,8 +13,8 @@ import com.simtop.feature.beerslist.R as BeersListR
 fun homeScreen(composeTestRule: ComposeTestRule, func: HomeScreenRobot.() -> Unit) =
   HomeScreenRobot(composeTestRule).apply { func() }
 
-class HomeScreenRobot(composeTestRule: ComposeTestRule) :
-  BaseTestRobot(composeTestRule, supportsActivityRecreation = true) {
+class HomeScreenRobot(private val rule: ComposeTestRule) :
+  BaseTestRobot(rule, supportsActivityRecreation = true) {
 
   fun clickOnBrowse() {
     clickOnNodeWithContentDescription(string(BeersListR.string.beers_browse))
@@ -35,11 +40,18 @@ class HomeScreenRobot(composeTestRule: ComposeTestRule) :
     clickOnNodeWithText(beerName)
   }
 
+  private fun assertAvailability(beerName: String, status: String) {
+    rule
+      .onNodeWithText(beerName)
+      .assertIsDisplayed()
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status))
+  }
+
   fun assertBeerIsAvailable(beerName: String) {
-    assertNodeWithTextsIsDisplayed(beerName, string(R.string.beer_available))
+    assertAvailability(beerName, string(R.string.beer_available))
   }
 
   fun assertBeerIsUnavailable(beerName: String) {
-    assertNodeWithTextsIsDisplayed(beerName, string(R.string.beer_out_of_stock))
+    assertAvailability(beerName, string(R.string.beer_out_of_stock))
   }
 }

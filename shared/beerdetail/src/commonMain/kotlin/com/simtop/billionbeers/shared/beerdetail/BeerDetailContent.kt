@@ -36,6 +36,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -113,7 +114,7 @@ fun SharedBeerDetailContent(
       modifier =
         favoriteModifier.then(headerButtonModifier).semantics {
           role = Role.Button
-          stateDescription = favoriteLabel
+          selected = beer.isFavorite
         },
     ) {
       favoriteIcon(beer.isFavorite, favoriteLabel)

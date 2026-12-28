@@ -1,6 +1,7 @@
 package com.simtop.billionbeers
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -62,8 +63,8 @@ class FavoritesJourneyTest {
         clickOnBeer(beer.name)
       }
       detailScreen { waitUntilNodeWithTextIsDisplayed(beer.description) }
-      onNodeWithContentDescription(add).performClick()
-      onNodeWithContentDescription(remove).assertIsDisplayed()
+      onNodeWithContentDescription(add).assertIsNotSelected().performClick()
+      onNodeWithContentDescription(remove).assertIsDisplayed().assertIsSelected()
       pressBack()
 
       onNodeWithTag("favorites_tab").performClick()
@@ -71,7 +72,7 @@ class FavoritesJourneyTest {
       onNode(beerRow).assertIsDisplayed().performClick()
       detailScreen { waitUntilNodeWithTextIsDisplayed(beer.description) }
       onNodeWithContentDescription(remove).performClick()
-      onNodeWithContentDescription(add).assertIsDisplayed()
+      onNodeWithContentDescription(add).assertIsDisplayed().assertIsNotSelected()
       pressBack()
 
       onNodeWithTag("favorites_tab").assertIsSelected()
