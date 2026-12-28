@@ -227,7 +227,7 @@ async function clickControl(devtools, label) {
   }
 }
 
-// Inspect the browser's computed accessible name, including any contribution from the heart glyph.
+// Inspect the browser's computed accessible name, including any contribution from the icon.
 async function assertFavoriteAction(devtools, label) {
   await waitFor(devtools, `${accessibilityNodesExpression()}.some(node =>
     node.getAttribute('aria-label') === ${JSON.stringify(label)})`);
@@ -494,14 +494,32 @@ async function verifyColdMissingBeer(devtools, requests, browserVersion) {
     const screenshot = await devtools.send('Page.captureScreenshot', { format: 'png' });
     await fs.promises.writeFile(path.join(smokeEvidenceDir, 'web-missing-beer.png'), Buffer.from(screenshot.data, 'base64'));
   }
-  for (const language of ['fr', 'es', 'en']) {
-    await devtools.send('Emulation.setUserAgentOverride', {
-      userAgent: browserVersion.userAgent,
-      acceptLanguage: language,
-    });
-    await devtools.send('Page.reload');
-    await waitForMissingBeer(devtools, hash, language);
-    steps.push({ name: `uncached reload (${language})`, hash: await evaluate(devtools, 'location.hash') });
+  // Fail only the first storage open in each new document. Retry must restore the deep link.
+  const { identifier } = await devtools.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `const openDatabase = indexedDB.open;
+      indexedDB.open = function () {
+        indexedDB.open = openDatabase;
+        throw new Error('Storage probe failed');
+      };`,
+  });
+  try {
+    for (const [language, message, retry] of [
+      ['fr', 'Impossible de démarrer Billion Beers', 'Réessayer'],
+      ['es', 'No se pudo iniciar Billion Beers', 'Reintentar'],
+      ['en', 'Unable to start Billion Beers', 'Retry'],
+    ]) {
+      await devtools.send('Emulation.setUserAgentOverride', {
+        userAgent: browserVersion.userAgent,
+        acceptLanguage: language,
+      });
+      await devtools.send('Page.reload');
+      await waitForRouteContent(devtools, hash, message);
+      await clickControl(devtools, retry);
+      await waitForMissingBeer(devtools, hash, language);
+      steps.push({ name: `uncached reload (${language})`, hash: await evaluate(devtools, 'location.hash') });
+    }
+  } finally {
+    await devtools.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
   const apiRequests = requests.filter(url => url.startsWith('https://brewbuddy.dev/'));
   if (apiRequests.length) throw new Error(`An uncached detail entry made API requests: ${JSON.stringify(apiRequests)}`);

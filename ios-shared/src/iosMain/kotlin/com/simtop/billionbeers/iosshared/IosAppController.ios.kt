@@ -11,12 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,25 +24,22 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import com.simtop.billionbeers.domain.models.Beer
+import com.simtop.billionbeers.shared.app.BeerImagePlaceholder
 import com.simtop.billionbeers.shared.app.SharedAppHost
 import com.simtop.billionbeers.shared.app.SharedAppShell
 import com.simtop.billionbeers.shared.app.catalogRowLabels
 import com.simtop.billionbeers.shared.app.loadErrorText
-import com.simtop.billionbeers.shared.app.missingImageText
 import com.simtop.billionbeers.shared.app.retryText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
 import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandCard
-import com.simtop.billionbeers.shared.designsystem.controls.BrandIcon
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.OnboardingController
@@ -159,24 +150,6 @@ private fun iosHost(
     errorContent = { state, retry ->
       IosError(state, retry, retryText(), loadErrorText())
     },
-    backIcon = { contentDescription ->
-      BrandIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = contentDescription)
-    },
-    favoriteIcon = { isFavorite, contentDescription ->
-      BrandIcon(
-        if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-        contentDescription = contentDescription,
-      )
-    },
-    catalogNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.Filled.Home, contentDescription = contentDescription)
-    },
-    favoritesNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.Filled.Favorite, contentDescription = contentDescription)
-    },
-    savedFiltersNavigationIcon = { contentDescription ->
-      BrandIcon(Icons.AutoMirrored.Filled.List, contentDescription = contentDescription)
-    },
     imageContent = { imageUrl, description, modifier ->
       IosImage(runtime, imageUrl, description, modifier)
     },
@@ -255,7 +228,7 @@ private fun IosImage(
   }
   val loadedBitmap = bitmap
   if (loadedBitmap == null) {
-    IosImagePlaceholder(description, modifier)
+    BeerImagePlaceholder(description, modifier)
   } else {
     Image(
       bitmap = loadedBitmap,
@@ -263,19 +236,6 @@ private fun IosImage(
       contentScale = ContentScale.Crop,
       modifier = modifier,
     )
-  }
-}
-
-@Composable
-private fun IosImagePlaceholder(description: String?, modifier: Modifier) {
-  Box(
-    modifier =
-      modifier.semantics {
-        if (description == null) hideFromAccessibility() else contentDescription = description
-      },
-    contentAlignment = Alignment.Center,
-  ) {
-    BrandText(missingImageText(), style = BillionBeersTheme.typography.labelSmall)
   }
 }
 

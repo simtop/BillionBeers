@@ -7,6 +7,10 @@ together when updating the mark. The generator assumes a 108-unit viewport with 
 handle on the right. It centers the visible bounds on a dark brown background and
 leaves room around the foam and handle for platform masks.
 
+The same export writes the decorative catalog mug to
+`shared/app/src/commonMain/composeResources/drawable/beer_placeholder.xml` with literal day colors.
+Run `make desktop-test` and inspect the compact and expanded rows under `desktop-app/build/qa/`.
+
 Run `swift scripts/export-icons.swift` from the repository root on macOS with Xcode.
 The script uses AppKit and iconutil. It reads flat filled paths only. If the vector
 gains groups, gradients or strokes, update the exporter before regenerating.

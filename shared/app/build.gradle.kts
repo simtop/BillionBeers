@@ -28,6 +28,7 @@ kotlin {
       implementation(project(":shared:beersearch"))
       implementation(project(":shared:beerdetail"))
       implementation(project(":shared:beerbrowse"))
+      implementation(libs.billionBeersLibrary("composeMaterialIconsCore"))
       implementation(libs.billionBeersLibrary("lifecycle-viewmodel"))
       implementation(libs.billionBeersLibrary("lifecycle-runtime-compose"))
     }

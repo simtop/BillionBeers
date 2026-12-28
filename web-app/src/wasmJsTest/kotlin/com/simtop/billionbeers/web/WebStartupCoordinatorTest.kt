@@ -24,7 +24,7 @@ class WebStartupCoordinatorTest {
     val failed = coordinator.start()
     val ready = coordinator.start()
 
-    assertEquals("open failed", assertIs<WebStartupResult.Failed>(failed).message)
+    assertEquals("open failed", assertIs<WebStartupResult.Failed>(failed).cause.message)
     val successful = assertIs<WebStartupResult.Ready<FakeRuntime, FakeSession>>(ready)
     assertEquals(2, attempts)
     assertEquals(FakeRuntime(2), successful.runtime)
@@ -44,7 +44,7 @@ class WebStartupCoordinatorTest {
 
     val result = coordinator.start()
 
-    assertEquals("session failed", assertIs<WebStartupResult.Failed>(result).message)
+    assertEquals("session failed", assertIs<WebStartupResult.Failed>(result).cause.message)
     assertEquals(listOf(1), closedRuntimeIds)
   }
 
