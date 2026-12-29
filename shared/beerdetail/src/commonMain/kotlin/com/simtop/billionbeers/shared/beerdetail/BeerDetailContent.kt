@@ -175,7 +175,12 @@ fun SharedBeerDetailContent(
           contentModifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(BillionBeersTheme.spacing.medium)
+            .padding(
+              start = BillionBeersTheme.spacing.medium,
+              top = BillionBeersTheme.spacing.medium,
+              end = BillionBeersTheme.spacing.medium,
+              bottom = BillionBeersTheme.spacing.extraLarge,
+            )
             .semantics {}
       ) {
         favoriteHint()
