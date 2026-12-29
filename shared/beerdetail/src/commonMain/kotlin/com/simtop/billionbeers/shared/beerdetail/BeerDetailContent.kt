@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -35,6 +40,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,9 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.simtop.billionbeers.domain.models.Beer
 import com.simtop.billionbeers.shared.designsystem.components.SharedScrollContainer
-import com.simtop.billionbeers.shared.designsystem.controls.BrandExtendedFloatingActionButton
+import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBadge
+import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIconButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandMetricCard
+import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 
@@ -150,7 +158,7 @@ fun SharedBeerDetailContent(
         modifier = headerModifier,
       )
     },
-    floatingActionButton = {
+    bottomBar = {
       BeerAvailabilityAction(
         available = beer.availability,
         strings = strings,
@@ -173,21 +181,7 @@ fun SharedBeerDetailContent(
             .semantics {}
       ) {
         favoriteHint()
-        BrandText(
-          text = beer.tagline,
-          style = BillionBeersTheme.typography.titleMedium,
-          color = BillionBeersTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (beer.styleName.isNotEmpty() && beer.breweryName.isNotEmpty()) {
-          BrandText(
-            text = strings.styleAndBrewery(beer.styleName, beer.breweryName),
-            style = BillionBeersTheme.typography.bodyMedium,
-            color = BillionBeersTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
+        BeerSummary(beer, strings)
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
           val stackMetricCards =
@@ -232,29 +226,46 @@ fun SharedBeerDetailContent(
           }
         }
 
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
-        BrandText(
-          text = strings.description,
-          style = BillionBeersTheme.brand.sectionTitle,
-        )
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.small))
-        BrandText(
-          text = beer.description,
-          style = BillionBeersTheme.brand.description,
-        )
+        if (beer.description.isNotBlank()) {
+          Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
+          BrandText(text = strings.description, style = BillionBeersTheme.brand.sectionTitle)
+          Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.small))
+          BrandText(text = beer.description, style = BillionBeersTheme.brand.description)
+        }
 
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
         BulletSection(strings.foodPairing, beer.foodPairing)
-
         BeerDetailFacts(beer, strings)
-
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
         BulletSection(strings.ingredients, beer.ingredients)
-        Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
         BulletSection(strings.recommendedGlasses, beer.recommendedGlasses)
-        Spacer(modifier = Modifier.height(96.dp))
       }
     }
+  }
+}
+
+@Composable
+private fun BeerSummary(beer: Beer, strings: BeerDetailStrings) {
+  if (beer.tagline.isNotBlank()) {
+    BrandText(
+      text = beer.tagline,
+      style = BillionBeersTheme.typography.titleMedium,
+      color = BillionBeersTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+  val classification =
+    when {
+      beer.styleName.isBlank() -> beer.breweryName
+      beer.breweryName.isBlank() -> beer.styleName
+      else -> strings.styleAndBrewery(beer.styleName, beer.breweryName)
+    }
+  if (classification.isNotBlank()) {
+    BrandText(
+      text = classification,
+      style = BillionBeersTheme.typography.bodyMedium,
+      color = BillionBeersTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+  if (beer.tagline.isNotBlank() || classification.isNotBlank()) {
+    Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.medium))
   }
 }
 
@@ -364,32 +375,55 @@ private fun BeerAvailabilityAction(
   onToggle: () -> Unit,
 ) {
   val animationDurationMs = if (animationsDisabled) 0 else AVAILABILITY_ANIMATION_DURATION_MS
-  BrandExtendedFloatingActionButton(
-    onClick = onToggle,
-    containerColor =
-      if (available) BillionBeersTheme.colorScheme.primary
-      else BillionBeersTheme.colorScheme.surfaceVariant,
-    contentColor =
-      if (available) BillionBeersTheme.colorScheme.onPrimary
-      else BillionBeersTheme.colorScheme.onSurfaceVariant,
-    modifier =
-      modifier.semantics {
-        role = Role.Button
-        stateDescription = if (available) strings.available else strings.outOfStock
-      },
-  ) {
-    AnimatedContent(
-      targetState = available,
-      label = "availability_animation",
-      transitionSpec = {
-        fadeIn(animationSpec = tween(animationDurationMs)) togetherWith
-          fadeOut(animationSpec = tween(animationDurationMs))
-      },
-    ) { isAvailable ->
-      BrandText(
-        text = if (isAvailable) strings.markAsEmpty else strings.refillBarrels,
-        style = BillionBeersTheme.brand.actionLabel,
-      )
+  val status = if (available) strings.available else strings.outOfStock
+  BrandSurface {
+    BoxWithConstraints(
+      Modifier.fillMaxWidth()
+        .windowInsetsPadding(
+          WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+        )
+    ) {
+      // Give long translations the whole row at large scale. The button always reports the state.
+      val showBadge = maxWidth >= 360.dp * LocalDensity.current.fontScale
+      Row(
+        Modifier.fillMaxWidth()
+          .padding(
+            horizontal = BillionBeersTheme.spacing.medium,
+            vertical = BillionBeersTheme.spacing.small,
+          ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (showBadge) {
+          BrandAvailabilityBadge(status, available, Modifier.clearAndSetSemantics {})
+          Spacer(Modifier.width(BillionBeersTheme.spacing.small))
+        }
+        BrandButton(
+          onClick = onToggle,
+          modifier =
+            modifier
+              .heightIn(min = 48.dp)
+              .then(if (showBadge) Modifier else Modifier.fillMaxWidth())
+              .semantics {
+                role = Role.Button
+                stateDescription = status
+              },
+        ) {
+          AnimatedContent(
+            targetState = available,
+            label = "availability_animation",
+            transitionSpec = {
+              fadeIn(animationSpec = tween(animationDurationMs)) togetherWith
+                fadeOut(animationSpec = tween(animationDurationMs))
+            },
+          ) { isAvailable ->
+            BrandText(
+              text = if (isAvailable) strings.markAsEmpty else strings.refillBarrels,
+              style = BillionBeersTheme.brand.actionLabel,
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -416,12 +450,13 @@ private fun BeerDetailFacts(beer: Beer, strings: BeerDetailStrings) {
     )
     Spacer(modifier = Modifier.height(BillionBeersTheme.spacing.small))
     detailRows.forEach { (label, value) ->
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = BillionBeersTheme.spacing.extraSmall),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         BrandText(
           text = label,
+          modifier = Modifier.padding(end = BillionBeersTheme.spacing.small),
           style = BillionBeersTheme.typography.bodyLarge,
           color = BillionBeersTheme.colorScheme.onSurfaceVariant,
         )
@@ -434,7 +469,7 @@ private fun BeerDetailFacts(beer: Beer, strings: BeerDetailStrings) {
 @Composable
 private fun BulletSection(title: String, items: List<String>) {
   if (items.isEmpty()) return
-  Column {
+  Column(Modifier.padding(top = BillionBeersTheme.spacing.medium)) {
     BrandText(
       text = title,
       style = BillionBeersTheme.brand.sectionTitle,
