@@ -21,6 +21,32 @@ def cli(*args):
 
 
 class QaIntegrationTest(unittest.TestCase):
+    def test_web_style_picker_matches_search_and_its_localized_resources(self):
+        for label in ("All styles", "Todos los estilos", "Tous les styles"):
+            matches = cli("search", label, "--host", "web")["screens"]
+            self.assertIn("search", [match["screen"] for match in matches])
+            self.assertNotIn("saved-filter-results", [match["screen"] for match in matches])
+            search = next(match for match in matches if match["screen"] == "search")
+            self.assertTrue(any(fact["path"].startswith("shared/app/src/commonMain/composeResources/")
+                                and fact["value"] == label for fact in search["matched_source"]))
+
+    def test_android_detail_clues_resolve_through_the_actual_adapter(self):
+        for clue in ("Mark as Empty", "Rellenar barriles", "Marquer comme vide", "SRM",
+                     "Food Pairing", "SharedBeerDetailContent"):
+            with self.subTest(clue=clue):
+                matches = cli("search", clue, "--host", "android")["screens"]
+                self.assertIn("beer-detail", [screen["screen"] for screen in matches])
+
+    def test_android_screen_previews_are_scoped_to_their_renderer(self):
+        for screen, expected in (("saved-filters", "make compose-preview MODULE=:feature:savedfilters"),
+                                 ("beer-detail", "make screenshot-verify MODULE=:feature:beerdetail")):
+            with self.subTest(screen=screen):
+                android = cli("show", screen, "--host", "android")
+                previews = [s for s in android["states"] if s["scope"] == "preview"]
+                self.assertTrue(any(expected in step for s in previews for step in s["steps"]))
+                web = cli("show", screen, "--host", "web")
+                self.assertFalse(any(s["id"] in {p["id"] for p in previews} for s in web["states"]))
+
     def test_shared_save_form_resolves_to_actual_consumers_and_names_fixture_scope(self):
         shared = {"catalog", "search", "browse-results"}
         for host in ("android", "web", "ios", "desktop"):

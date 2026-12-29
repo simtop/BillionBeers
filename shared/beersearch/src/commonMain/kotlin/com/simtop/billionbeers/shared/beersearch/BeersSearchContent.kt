@@ -1,6 +1,6 @@
 package com.simtop.billionbeers.shared.beersearch
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,10 +39,10 @@ fun BeersSearchStyleFilter(
   modifier: Modifier = Modifier,
 ) {
   var expanded by remember { mutableStateOf(false) }
-  Box(modifier) {
+  Column(modifier) {
     BrandFilterChip(
       selected = selectedStyle != null,
-      onClick = { expanded = true },
+      onClick = { expanded = !expanded },
       label = { BrandText(selectedStyle?.name ?: styleLabel) },
       modifier = Modifier.testTag("style_filter"),
     )

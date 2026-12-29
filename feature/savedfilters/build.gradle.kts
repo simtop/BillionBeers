@@ -19,6 +19,7 @@ dependencies {
 
   implementation(libs.androidx.material3.android)
   implementation(libs.androidx.ui.tooling.preview.android)
+  debugImplementation(libs.androidx.ui.tooling)
 
   testImplementation(project(":beer-domain:fakes"))
   testImplementation(libs.striktCore)

@@ -44,6 +44,7 @@ import com.simtop.billionbeers.shared.app.startupErrorText
 import com.simtop.billionbeers.shared.beerdetail.formatBeerMetric
 import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
+import com.simtop.billionbeers.shared.designsystem.controls.LocalInlineMenus
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 import com.simtop.billionbeers.shared.presentation.SharedBeerListItem
 import com.simtop.billionbeers.shared.presentation.SharedErrorView
@@ -92,7 +93,11 @@ private fun WebStartupHost() {
       parent = null,
       maxLifecycle = if (pageVisible) Lifecycle.State.RESUMED else Lifecycle.State.CREATED,
     )
-  CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+  // Compose Web 1.12.2 leaves the dismissed popup as the only accessible surface.
+  CompositionLocalProvider(
+    LocalLifecycleOwner provides lifecycleOwner,
+    LocalInlineMenus provides true,
+  ) {
     BillionBeersTheme(darkTheme = false) {
       BrandSurface(modifier = Modifier.fillMaxSize(), color = BillionBeersTheme.colors.background) {
         WebStartupContent()

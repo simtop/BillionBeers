@@ -56,6 +56,37 @@ The [Web Back pilot](qa-web-back-pilot.md) records a transient glyph reproductio
 and bounded lookup-to-capture timings. Use Search's `web-back-first-frame` recipe for early-frame
 capture; the pilot establishes fewer lookup operations, without claiming an agent speedup.
 
+## Inspect a Compose layout
+
+For a Saved filters report, use the Android CLI on the library target. Choose an exact
+function from the list. The wrapper supplies a stable renderer locale and requests both
+images and component trees.
+
+```bash
+android preview list :feature:savedfilters
+make compose-preview MODULE=:feature:savedfilters \
+  COMPOSE_PREVIEW_FQN=com.simtop.feature.savedfilters.SavedFiltersScreenKt.SavedFiltersLargeTextPreview \
+  COMPOSE_PREVIEW_OUTPUT=build/compose-previews/saved-filters
+```
+
+Inspect the English and French PNGs at 320 × 640 dp and double text size. Use the paired
+JSON files to trace bounds and semantics to source. Confirm that the command succeeded
+and inspect only paths printed by this invocation. Check for placeholder output even if
+the files exist. A missing `ComposeViewAdapter` requires UI tooling on the debug classpath.
+
+For the on-demand beer detail module, Android CLI 1.1.17123800 rejects the dynamic feature
+target. Use the existing Paparazzi states instead.
+
+```bash
+make qa-find QUERY="Mark as Empty" QA_HOST=android
+make qa-screen SCREEN=beer-detail QA_HOST=android
+make screenshot-verify MODULE=:feature:beerdetail GRADLE_RUNNER=./gradlew
+```
+
+Review expanded, collapsed and end-of-scroll captures. A value outside the viewport
+can become readable on scroll. A value underneath the action while its label is visible
+is an overlap. Keep the approved images unchanged while reproducing a report.
+
 ## Maintain and reuse
 
 `make qa-validate` checks anchors, IDs, host bindings and state scope. `make qa-test` verifies

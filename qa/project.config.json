@@ -277,9 +277,19 @@
           ]
         },
         {
+          "path": "shared/app/src/commonMain/kotlin/com/simtop/billionbeers/shared/app/SharedAppShell.kt",
+          "needle": "fun SearchDestination(",
+          "hosts": [
+            "web",
+            "ios",
+            "desktop"
+          ]
+        },
+        {
           "path": "shared/beersearch/src/commonMain/kotlin/com/simtop/billionbeers/shared/beersearch/BeersSearchContent.kt",
           "needle": "fun SharedBeersSearchContent(",
           "hosts": [
+            "android",
             "web",
             "ios",
             "desktop"
@@ -744,6 +754,32 @@
           "limits": [
             "No live error injection mechanism is implemented by this index."
           ]
+        },
+        {
+          "id": "compact-large-text-preview",
+          "hosts": [
+            "android"
+          ],
+          "mechanism": "fixture",
+          "scope": "preview",
+          "steps": [
+            "Run make compose-preview MODULE=:feature:savedfilters COMPOSE_PREVIEW_FQN=com.simtop.feature.savedfilters.SavedFiltersScreenKt.SavedFiltersLargeTextPreview COMPOSE_PREVIEW_OUTPUT=build/compose-previews/saved-filters",
+            "Open both PNGs and their matching component trees under build/compose-previews/saved-filters."
+          ],
+          "observe": "Check the English and French headings and preset rows at 320 by 640 dp with double text size.",
+          "limits": [
+            "The preview uses synthetic presets. Use the running app to verify gestures, persistence and recovery."
+          ],
+          "evidence": [
+            {
+              "path": "feature/savedfilters/src/main/java/com/simtop/feature/savedfilters/SavedFiltersScreen.kt",
+              "needle": "fun SavedFiltersLargeTextPreview("
+            },
+            {
+              "path": "feature/savedfilters/build.gradle.kts",
+              "needle": "debugImplementation(libs.androidx.ui.tooling)"
+            }
+          ]
         }
       ],
       "limits": [
@@ -782,8 +818,8 @@
           ]
         },
         {
-          "path": "shared/app/src/commonMain/kotlin/com/simtop/billionbeers/shared/app/SharedAppShell.kt",
-          "needle": "is SavedFilterResultsEntry ->",
+          "path": "shared/app/src/commonMain/kotlin/com/simtop/billionbeers/shared/app/SavedFiltersDestination.kt",
+          "needle": "fun SavedFilterResultsDestination(",
           "hosts": [
             "web",
             "ios",
@@ -898,9 +934,17 @@
           ]
         },
         {
+          "path": "feature/beerdetail/src/main/java/com/simtop/feature/beerdetail/presentation/ComposeBeerDetail.kt",
+          "needle": "fun ComposeBeerDetail(",
+          "hosts": [
+            "android"
+          ]
+        },
+        {
           "path": "shared/beerdetail/src/commonMain/kotlin/com/simtop/billionbeers/shared/beerdetail/BeerDetailContent.kt",
           "needle": "fun SharedBeerDetailContent(",
           "hosts": [
+            "android",
             "web",
             "ios",
             "desktop"
@@ -948,6 +992,37 @@
           ],
           "limits": [
             "FakeSplitInstallManager; does not reproduce real Play delivery."
+          ]
+        },
+        {
+          "id": "availability-clearance",
+          "hosts": [
+            "android"
+          ],
+          "mechanism": "fixture",
+          "scope": "preview",
+          "steps": [
+            "Run make screenshot-verify MODULE=:feature:beerdetail GRADLE_RUNNER=./gradlew",
+            "Compare DetailDesignReviewPreview, DetailCollapsedDesignReviewPreview and DetailScrolledDesignReviewPreview under feature/beerdetail/src/test/snapshots/images. On a mismatch inspect the current rendering in feature/beerdetail/build/paparazzi/failures."
+          ],
+          "observe": "Check that the action never covers a visible fact. Find SRM in the collapsed view and the last glass type at the end, including at 1.5x text.",
+          "limits": [
+            "This on-demand module uses Paparazzi. Android CLI preview requires an Android application or library target.",
+            "Goldens show reviewed fixtures. Verify the reported scroll position and data in the installed app."
+          ],
+          "evidence": [
+            {
+              "path": "feature/beerdetail/src/debug/java/com/simtop/feature/beerdetail/presentation/DetailDesignReviewPreview.kt",
+              "needle": "fun DetailDesignReviewPreview("
+            },
+            {
+              "path": "feature/beerdetail/src/debug/java/com/simtop/feature/beerdetail/presentation/DetailDesignReviewPreview.kt",
+              "needle": "fun DetailCollapsedDesignReviewPreview("
+            },
+            {
+              "path": "feature/beerdetail/src/debug/java/com/simtop/feature/beerdetail/presentation/DetailDesignReviewPreview.kt",
+              "needle": "fun DetailScrolledDesignReviewPreview("
+            }
           ]
         }
       ],
@@ -1029,6 +1104,7 @@
       "feature/*/src/main/res/values*/strings.xml",
       "presentation-utils/src/main/res/values*/strings.xml",
       "app/src/main/res/values*/strings.xml",
+      "shared/app/src/commonMain/composeResources/values*/strings.xml",
       "web-app/src/commonMain/composeResources/values*/strings.xml"
     ],
     "extractors": [
