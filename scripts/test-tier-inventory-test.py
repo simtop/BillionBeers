@@ -38,6 +38,14 @@ with tempfile.TemporaryDirectory() as directory:
         path = module / source
         path.write_text("class FixtureTest\n")
 
+    for name in ("gradle-user-home", "bin", "rod", "build", ".gradle", "src"):
+        fake = fixture / name / "fake"
+        fake.mkdir(parents=True)
+        (fake / "build.gradle.kts").write_text("billionbeers.android.screenshot")
+    nested = fixture / "feature" / "real"
+    nested.mkdir(parents=True)
+    (nested / "build.gradle.kts").write_text("billionbeers.android.screenshot")
+
     result = subprocess.run(
         ["bash", str(SCRIPT), "--root", str(fixture)],
         check=True,
@@ -53,3 +61,12 @@ with tempfile.TemporaryDirectory() as directory:
         raise SystemExit(f"KMP inventory fixture lost classifications: {sorted(missing)}\n{report}")
     if any(line.startswith("| :empty |") for line in report.splitlines()):
         raise SystemExit(f"KMP inventory reported a module with no test source files:\n{report}")
+    if ":fake " in report or ":feature:real " not in report:
+        raise SystemExit(f"Wrong inventory owners:\n{report}")
+
+    graph = fixture / "build/reports/module-graph/modules.json"
+    graph.parent.mkdir(parents=True)
+    graph.write_text('{"nodes":[{"relativeDirectory":"feature/real","path":":mapped"}]}')
+    report = subprocess.check_output(["bash", str(SCRIPT), "--root", str(fixture)], text=True)
+    if ":mapped " not in report or ":fixture " not in report or ":fake " in report:
+        raise SystemExit(f"Wrong graph or fallback owners:\n{report}")
