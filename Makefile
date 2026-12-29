@@ -328,6 +328,10 @@ else
 	$(BROWSER_TEST_ENV) $(GRADLE_RUNNER) $(TEST_FLAGS) -PtestModule=$(MODULE_TRIMMED) testModule --continue
 endif
 
+.PHONY: verify-unit-reports
+verify-unit-reports: module-graph
+	python3 .github/scripts/validate-test-lane-reports.py unit --unit-graph build/reports/module-graph/modules.json --jvm-modules $(JVM_TEST_MODULES)
+
 .PHONY: release-version-test
 release-version-test: ## Verify automatic release versions, date boundaries and Play limits without a build.
 	python3 -I scripts/test_prepare_release_version.py

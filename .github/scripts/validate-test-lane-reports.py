@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -17,7 +18,44 @@ REPORT_PATTERNS = {
 
 
 def validate(root: Path, lane: str, require_test: str | None = None) -> list[str]:
-    reports = sorted(root.glob(REPORT_PATTERNS[lane]))
+    return validate_reports(sorted(root.glob(REPORT_PATTERNS[lane])), lane, require_test)
+
+
+def validate_units(root: Path, sources: Path, graph: dict, jvm_modules: list[str]) -> list[str]:
+    """Mirror make test. The separate convention build always runs, Konsist runs later."""
+    directories = {node["path"]: node["relativeDirectory"] for node in graph["nodes"]}
+    source_sets = {
+        "test": ("test",),
+        "testDebugUnitTest": ("test", "testDebug"),
+        "jvmTest": ("commonTest", "jvmTest"),
+        "testAndroidHostTest": ("commonTest", "androidHostTest"),
+        "wasmJsBrowserTest": ("commonTest", "wasmJsTest"),
+    }
+    owners = {":build-logic:convention:test": "build-logic/convention"}
+    tasks = graph["verificationTasks"]["unit"]
+    for module in jvm_modules:
+        if f"{module}:test" not in tasks:
+            return [f"{module}: missing scheduled JVM task"]
+    for task in tasks:
+        module, name = task.rsplit(":", 1)
+        if name == "test" and module not in jvm_modules:
+            continue
+        directory = directories[module]
+        # Source-free configurations and generated Paparazzi-only runners owe no unit XML.
+        if any(path.is_file() and path.suffix in {".kt", ".java"}
+               for folder in source_sets[name]
+               for path in (sources / directory / "src" / folder).rglob("*")):
+            owners[task] = directory
+    if len(owners) == 1:
+        return ["unit: no main-build test owners discovered"]
+    errors = []
+    for task, directory in owners.items():
+        reports = root / directory / "build/test-results" / task.rsplit(":", 1)[1]
+        errors.extend(validate_reports(sorted(reports.glob("*.xml")), task))
+    return errors
+
+
+def validate_reports(reports: list[Path], lane: str, require_test: str | None = None) -> list[str]:
     if not reports:
         return [f"{lane}: no JUnit reports were produced"]
 
@@ -58,9 +96,16 @@ def main() -> int:
     parser.add_argument("lane", choices=REPORT_PATTERNS)
     parser.add_argument("root", nargs="?", type=Path, default=Path.cwd())
     parser.add_argument("--require-test", help="Require this JUnit classname.method to execute")
+    parser.add_argument("--unit-graph", type=Path)
+    parser.add_argument("--jvm-modules", nargs="+")
     args = parser.parse_args()
 
-    errors = validate(args.root, args.lane, args.require_test)
+    if args.unit_graph:
+        if args.lane != "unit" or not args.jvm_modules:
+            parser.error("--unit-graph requires the unit lane and --jvm-modules")
+        errors = validate_units(args.root, Path.cwd(), json.loads(args.unit_graph.read_text()), args.jvm_modules)
+    else:
+        errors = validate(args.root, args.lane, args.require_test)
     if errors:
         for error in errors:
             print(f"::error::{error}", file=sys.stderr)
