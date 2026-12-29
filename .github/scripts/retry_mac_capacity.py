@@ -42,11 +42,16 @@ def current_pr(repo, run, jobs):
         return False
 
     pr = get(f"{repo}/pulls/{int(pulls[0]['number'])}")
-    return (
-        pr["state"] == "open" and not pr["draft"] and pr["base"]["ref"] == "master"
+    if not (
+        (pr.get("user") or {}).get("type") == "User"
+        and not run["head_branch"].lower().startswith("dependabot/")
+        and pr["state"] == "open" and not pr["draft"] and pr["base"]["ref"] == "master"
         and pr["base"]["repo"]["id"] == pr["head"]["repo"]["id"] == run["repository"]["id"]
         and pr["head"]["ref"] == run["head_branch"] and pr["head"]["sha"] == sha
-    )
+    ):
+        return False
+    # Strict branch protection would require fresh CI after updating an outdated branch.
+    return get(f"{repo}/compare/master...{sha}?per_page=1")["status"] == "ahead"
 
 
 def eligible_job(repo, run_id, sha):

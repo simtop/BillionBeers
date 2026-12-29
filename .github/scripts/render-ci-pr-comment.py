@@ -246,8 +246,13 @@ def recovery_action(data: dict, jobs: list[dict]) -> tuple[str, str] | None:
         job_id = jobs[0].get("id")
         if type(job_id) is not int or job_id <= 0:
             return None
-        hint = ("Check Retry unassigned Mac first. It waits five minutes before one eligible retry."
-                if data["run_attempt"] == 1 else "There is no further automatic retry on this commit.")
+        if data["run_attempt"] != 1:
+            hint = "There is no further automatic retry on this commit."
+        elif branch.lower().startswith("dependabot/"):
+            hint = "Mac capacity retries are manual on Dependabot branches."
+        else:
+            hint = ("Check Retry unassigned Mac first. It waits five minutes before one eligible retry "
+                    "on an up-to-date, human-authored PR.")
         return (f"{hint} Use this fallback only for confirmed capacity loss. "
                 "For a retired runner image, update the workflow instead.",
                 f"run rerun {data['id']} --job {job_id}")

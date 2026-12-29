@@ -73,7 +73,7 @@ class PullRequestRetryTest(unittest.TestCase):
                         head_repository=dict(id=5, full_name="owner/repo"),
                         head_sha=self.sha, head_branch="feature", pull_requests=[dict(number=9)],
                         run_attempt=1, status="completed", conclusion="failure")
-        self.pr = dict(state="open", draft=False, base=dict(ref="master", repo=dict(id=5)),
+        self.pr = dict(state="open", draft=False, user=dict(type="User"), base=dict(ref="master", repo=dict(id=5)),
                        head=dict(sha=self.sha, ref="feature", repo=dict(id=5)))
         self.history = dict(total_count=1, workflow_runs=[self.run.copy()])
         self.miss = dict(name="Native Tests (Apple)", id=10, conclusion="cancelled",
@@ -85,7 +85,9 @@ class PullRequestRetryTest(unittest.TestCase):
         for job in self.jobs["jobs"]:
             job.update(run_id=42, run_attempt=1, status="completed", head_sha=self.sha)
         self.notes = [dict(message=mac.ACQUISITION), dict(message=mac.CAPACITY)]
+        self.comparison = dict(status="ahead")
         self.api = {
+            f"compare/master...{self.sha}?per_page=1": self.comparison,
             "actions/runs/42": self.run,
             "actions/runs/42/attempts/1/jobs?per_page=100": self.jobs,
             "check-runs/10/annotations": self.notes,
@@ -118,6 +120,22 @@ class PullRequestRetryTest(unittest.TestCase):
                     ["gh", "api", "--method", "POST", f"{self.repo}/actions/jobs/10/rerun"], check=True
                 )
 
+    def test_bot_author_or_dependabot_branch_never_wait_even_after_a_human_push(self):
+        self.run["actor"] = dict(type="User")
+        for author, branch in [
+            (dict(type="Bot", login="dependabot[bot]"), "updates/library"),
+            (dict(type="Bot", login="other[bot]"), "feature"),
+            (dict(type="User"), "dependabot/gradle/one"),
+            (dict(type="User"), "Dependabot/github_actions/two"),
+            (None, "feature"),
+        ]:
+            with self.subTest(author=author, branch=branch):
+                self.pr["user"] = author
+                self.pr["head"]["ref"] = self.run["head_branch"] = branch
+                self.attempt()
+        self.wait.assert_not_called()
+        self.post.assert_not_called()
+
     def test_missing_ambiguous_stale_or_untrusted_sources_never_wait(self):
         for record, changes in [
             (self.run, dict(id=43, head_sha="b"*40, event="workflow_dispatch", path="other",
@@ -125,6 +143,7 @@ class PullRequestRetryTest(unittest.TestCase):
             (self.pr, dict(state="closed", draft=True)),
             (self.pr["head"], dict(repo={"id": 6}, ref="moved", sha="b"*40)),
             (self.pr["base"], dict(repo={"id": 6}, ref="other")),
+            (self.comparison, dict(status="diverged")),
             (self.history, dict(total_count=2, workflow_runs=[])),
             (self.history["workflow_runs"][0], dict(id=43, run_attempt=2, status="in_progress")),
             (self.jobs, dict(total_count=4)),
@@ -156,6 +175,7 @@ class PullRequestRetryTest(unittest.TestCase):
     def test_revalidate_head_run_job_and_history_after_wait(self):
         for record, key, new in [
             (self.run, "run_attempt", 2), (self.pr, "state", "closed"),
+            (self.comparison, "status", "diverged"),
             (self.pr["head"], "sha", "b"*40), (self.history, "total_count", 2),
             (self.miss, "runner_id", 1), (self.other, "conclusion", "failure"),
         ]:
@@ -164,9 +184,12 @@ class PullRequestRetryTest(unittest.TestCase):
                 self.attempt()
                 self.post.assert_not_called()
 
-    def test_trusted_checkout_and_shared_per_head_lock(self):
+    def test_trusted_checkout_and_one_shared_pr_backoff_separate_from_master(self):
         workflow = (Path(__file__).parents[1] / "workflows/retry-mac-capacity.yml").read_text()
-        self.assertIn("group: mac-capacity-${{ github.repository_id }}-${{ github.event.workflow_run.head_sha }}", workflow)
+        self.assertIn("group: mac-capacity-${{ github.repository_id }}-${{ github.event.workflow_run.event "
+                      "== 'pull_request' && 'pr' || github.event.workflow_run.head_sha }}", workflow)
+        self.assertIn("!startsWith(github.event.workflow_run.head_branch, 'dependabot/')", workflow)
+        self.assertNotIn("queue: max", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("ref: ${{ github.sha }}", workflow)
         self.assertIn("persist-credentials: false", workflow)

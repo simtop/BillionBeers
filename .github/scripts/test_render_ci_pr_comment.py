@@ -370,7 +370,11 @@ gh() {
         self.assertIn("gh run rerun 1 --job 29", render([mac], **options))
         self.assertNotIn("gh run rerun", render([mac, error], **options))
         mac["runner_id"] = 0
-        self.assertIn("waits five minutes", render([mac], **options))
+        body = render([mac], **options)
+        self.assertIn("manual on Dependabot branches", body)
+        self.assertNotIn("waits five minutes", body)
+        self.assertIn("gh run rerun 1 --job 29", body)
+        self.assertIn("waits five minutes", render([mac], **(options | {"head_branch": "feature/one"})))
         options["run_attempt"] = 2
         mac.update(run_attempt=2, id=35)
         body = render([mac], **options)

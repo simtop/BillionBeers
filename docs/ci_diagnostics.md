@@ -203,10 +203,17 @@ acquisition and arm64 capacity annotations. The workflow loads trusted default-b
 and rechecks eligibility after the wait.
 
 - A push must still be the tip of master.
-- A PR must be open, ready for review, in this repository and targeting master. Recovery
-  requires one associated PR and exactly one ordinary PR CI run for its head SHA. Any other
-  run for that SHA, new commit, manual rerun, additional annotation or failure outside
-  the gate's job-result check stops recovery. A per-head concurrency group serializes events.
+- A PR must be human-authored, open, ready for review and in this repository. It must
+  target master and include its current tip both before and after the wait. Bot authors
+  and `dependabot/` branches get no automatic Mac retry, even after a human push.
+  Recovery requires one associated PR and exactly one ordinary PR CI run for its head SHA.
+  Any other run for that SHA, new commit, manual rerun, additional annotation or failure
+  outside the gate's job-result check stops recovery.
+- All PR recovery jobs share one [concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+  Only one can wait out the five-minute delay at a time. A new check can replace a pending
+  recovery check, leaving that PR for manual review. This limits automatic requests to
+  one per five minutes. It does not cancel ordinary CI, stop already requested retries
+  from overlapping, or throttle master recovery.
 - The [job rerun endpoint](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
   retries only the missed job and its dependents. Check the recovery summary for the original
   run, attempt and job ID. Branch protection still requires a passing gate. The final status
