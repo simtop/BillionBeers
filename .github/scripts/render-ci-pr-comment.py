@@ -239,6 +239,18 @@ def recovery_action(data: dict, jobs: list[dict]) -> tuple[str, str] | None:
         return "Apply Spotless to this branch and review the generated changes.", f"workflow run format_fix.yml --ref {branch}"
     if causes == {"metadata"}:
         return ("Confirm the new artifacts are expected and no checksums changed before regenerating.", write)
+    if (len(jobs) == 1 and causes == {"retry"} and jobs[0]["name"] in
+            {"Native Tests (Apple)", "Desktop DMG Smoke (macOS)"}
+            and jobs[0]["conclusion"] == "cancelled" and jobs[0].get("steps") == []
+            and jobs[0].get("runner_id") == 0):
+        job_id = jobs[0].get("id")
+        if type(job_id) is not int or job_id <= 0:
+            return None
+        hint = ("Check Retry unassigned Mac first. It waits five minutes before one eligible retry."
+                if data["run_attempt"] == 1 else "There is no further automatic retry on this commit.")
+        return (f"{hint} Use this fallback only for confirmed capacity loss. "
+                "For a retired runner image, update the workflow instead.",
+                f"run rerun {data['id']} --job {job_id}")
     if causes and causes <= {"retry", "plugin"} and data["run_attempt"] == 1:
         message = ("Only retry if the plugin version exists and its repository is reachable again."
                    if "plugin" in causes else "After the interruption clears, retry once on this commit.")

@@ -55,7 +55,7 @@ requests, so avoid pushing to the branch while dispatching.
 | Evidence | Suggested action |
 |---|---|
 | First transient failure, such as a Maven rate limit | Retry failed jobs in the original run after the service recovers. |
-| Single interrupted job without a runner | Check for a newer commit or intentional cancellation, then retry the specific job by API ID. |
+| Single interrupted job without a runner | Check [Mac recovery](#unassigned-macos-runners) first. Use the job-specific fallback only after confirming the cause and checking for a new attempt. |
 | Missing dependency entry or missing required write | Review the artifacts first. Run Regenerate Verification Metadata in write mode on the PR branch. |
 | Changed dependency coordinates | Find the [graph review](dependabot-updates.md#accepting-an-intentional-coordinate-change) for this SHA. Approval is separate. |
 | Spotless violations | Run Format Fix on the PR branch and review its output. |
@@ -196,16 +196,27 @@ separate decision under ADR 0008.
 
 ## Unassigned macOS runners
 
-After a failed first CI attempt on a push to the current master, the recovery workflow
-waits five minutes before retrying a single unassigned Native or Desktop job and its
-dependents. It requires both hosted acquisition and arm64 capacity annotations, zero
-steps, runner ID zero and no other failure besides CI Gate. It checks again after
-waiting. A newer commit or another attempt stops recovery. The gate and tracking
-issue remain authoritative until verification passes.
+**Retry unassigned Mac** waits five minutes after detecting a single unassigned Native or
+Desktop job on a failed first attempt. The only other failure must be CI Gate. GitHub must
+report cancellation, runner ID zero, no steps, the `macos-15` label and both the hosted
+acquisition and arm64 capacity annotations. The workflow loads trusted default-branch code
+and rechecks eligibility after the wait.
 
-For another miss, inspect the job annotations before any manual retry. A failure
-after checkout needs its own diagnosis. Increasing the build timeout cannot help a
-job that never acquired a runner.
+- A push must still be the tip of master.
+- A PR must be open, ready for review, in this repository and targeting master. Recovery
+  requires one associated PR and exactly one ordinary PR CI run for its head SHA. Any other
+  run for that SHA, new commit, manual rerun, additional annotation or failure outside
+  the gate's job-result check stops recovery. A per-head concurrency group serializes events.
+- The [job rerun endpoint](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
+  retries only the missed job and its dependents. Check the recovery summary for the original
+  run, attempt and job ID. Branch protection still requires a passing gate. The final status
+  check and retry request are separate API calls, so avoid racing the workflow manually.
+
+After a second miss, inspect the job annotations before using the guarded fallback in the
+PR diagnosis. A retired image requires a workflow change. Test failures, dependency errors,
+runner shutdowns after assignment and simultaneous misses stay manual. JDK setup and
+dependency preparation keep their own recovery rules. Post-merge reuse still requires
+[verified evidence for the exact tree](adr/0008-per-lane-ci-test-selection.md).
 
 The CI PR Diagnosis workflow publishes a read-only Mac timing table in its run
 summary for completed CI runs, including master. To reconstruct a report locally,

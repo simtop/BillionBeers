@@ -369,6 +369,17 @@ gh() {
         mac = {"id": 29, "name": "Native Tests (Apple)", "conclusion": "cancelled", "steps": [], "run_attempt": 1}
         self.assertIn("gh run rerun 1 --job 29", render([mac], **options))
         self.assertNotIn("gh run rerun", render([mac, error], **options))
+        mac["runner_id"] = 0
+        self.assertIn("waits five minutes", render([mac], **options))
+        options["run_attempt"] = 2
+        mac.update(run_attempt=2, id=35)
+        body = render([mac], **options)
+        self.assertIn("no further automatic retry", body)
+        self.assertIn("retired runner image", body)
+        self.assertIn("gh run rerun 1 --job 35", body)
+        self.assertNotIn("gh run rerun", render([dict(mac, carried_forward=True)], **options))
+        self.assertNotIn("gh run rerun", render([dict(mac, runner_id=9)], **options))
+
 
 
 if __name__ == "__main__":
