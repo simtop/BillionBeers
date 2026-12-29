@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,6 @@ import com.simtop.billionbeers.shared.designsystem.controls.BrandAvailabilityBad
 import com.simtop.billionbeers.shared.designsystem.controls.BrandButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandIconButton
 import com.simtop.billionbeers.shared.designsystem.controls.BrandMetricCard
-import com.simtop.billionbeers.shared.designsystem.controls.BrandSurface
 import com.simtop.billionbeers.shared.designsystem.controls.BrandText
 import com.simtop.billionbeers.shared.designsystem.theme.BillionBeersTheme
 
@@ -366,7 +366,9 @@ private fun BeerDetailHeader(
   }
 }
 
+// The Scaffold slot owns recomposition. Avoid a second restart scope in the on-demand split.
 @Composable
+@NonRestartableComposable
 private fun BeerAvailabilityAction(
   available: Boolean,
   strings: BeerDetailStrings,
@@ -376,52 +378,51 @@ private fun BeerAvailabilityAction(
 ) {
   val animationDurationMs = if (animationsDisabled) 0 else AVAILABILITY_ANIMATION_DURATION_MS
   val status = if (available) strings.available else strings.outOfStock
-  BrandSurface {
-    BoxWithConstraints(
+  BoxWithConstraints(
+    Modifier.fillMaxWidth()
+      .background(BillionBeersTheme.colorScheme.surface)
+      .windowInsetsPadding(
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+      )
+  ) {
+    // Give long translations the whole row at large scale. The button always reports the state.
+    val showBadge = maxWidth >= 360.dp * LocalDensity.current.fontScale
+    Row(
       Modifier.fillMaxWidth()
-        .windowInsetsPadding(
-          WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-        )
+        .padding(
+          horizontal = BillionBeersTheme.spacing.medium,
+          vertical = BillionBeersTheme.spacing.small,
+        ),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      // Give long translations the whole row at large scale. The button always reports the state.
-      val showBadge = maxWidth >= 360.dp * LocalDensity.current.fontScale
-      Row(
-        Modifier.fillMaxWidth()
-          .padding(
-            horizontal = BillionBeersTheme.spacing.medium,
-            vertical = BillionBeersTheme.spacing.small,
-          ),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (showBadge) {
-          BrandAvailabilityBadge(status, available, Modifier.clearAndSetSemantics {})
-          Spacer(Modifier.width(BillionBeersTheme.spacing.small))
-        }
-        BrandButton(
-          onClick = onToggle,
-          modifier =
-            modifier
-              .heightIn(min = 48.dp)
-              .then(if (showBadge) Modifier else Modifier.fillMaxWidth())
-              .semantics {
-                role = Role.Button
-                stateDescription = status
-              },
-        ) {
-          AnimatedContent(
-            targetState = available,
-            label = "availability_animation",
-            transitionSpec = {
-              fadeIn(animationSpec = tween(animationDurationMs)) togetherWith
-                fadeOut(animationSpec = tween(animationDurationMs))
+      if (showBadge) {
+        BrandAvailabilityBadge(status, available, Modifier.clearAndSetSemantics {})
+        Spacer(Modifier.width(BillionBeersTheme.spacing.small))
+      }
+      BrandButton(
+        onClick = onToggle,
+        modifier =
+          modifier
+            .heightIn(min = 48.dp)
+            .then(if (showBadge) Modifier else Modifier.fillMaxWidth())
+            .semantics {
+              role = Role.Button
+              stateDescription = status
             },
-          ) { isAvailable ->
-            BrandText(
-              text = if (isAvailable) strings.markAsEmpty else strings.refillBarrels,
-              style = BillionBeersTheme.brand.actionLabel,
-            )
-          }
+      ) {
+        AnimatedContent(
+          targetState = available,
+          label = "availability_animation",
+          transitionSpec = {
+            fadeIn(animationSpec = tween(animationDurationMs)) togetherWith
+              fadeOut(animationSpec = tween(animationDurationMs))
+          },
+        ) { isAvailable ->
+          BrandText(
+            text = if (isAvailable) strings.markAsEmpty else strings.refillBarrels,
+            style = BillionBeersTheme.brand.actionLabel,
+          )
         }
       }
     }
