@@ -1045,6 +1045,20 @@ jobs:
           bash .github/scripts/run-timed-command.sh
           ./gradlew ciGroupDebugAndroidTest ciGroupAndroidDeviceTest --profile
 
+      - name: Verify each phone module before repeats
+        run: |
+          make module-graph GRADLE_RUNNER=./gradlew
+          python3 .github/scripts/verify-phone-reports.py
+
+      - name: Archive original phone evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: initial-phone-reports
+          path: "**/build/outputs/androidTest-results/managedDevice/*/atdApi35/**/*.xml"
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Repeat changed instrumented test classes
         id: repeat_instrumented_tests
         if: github.event_name == 'pull_request'
@@ -1078,9 +1092,9 @@ jobs:
           UI_TEST_CLASS=com.simtop.billionbeers.MainActivityComposeTest#expandedListDetailKeepsTheListVisibleAfterSelection
           make ui-test-managed-tablet
 
-      - name: Verify managed-device reports executed tests
+      - name: Verify the tablet journey on the tablet
         run: >-
-          python3 .github/scripts/validate-test-lane-reports.py managed-device
+          python3 .github/scripts/validate-test-lane-reports.py tablet
           --require-test
           com.simtop.billionbeers.MainActivityComposeTest.expandedListDetailKeepsTheListVisibleAfterSelection
 
