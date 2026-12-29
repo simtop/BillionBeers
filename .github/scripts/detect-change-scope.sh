@@ -175,6 +175,9 @@ if [[ "${1:-}" == "--desktop-package" ]]; then
   selected=true
   if [ -n "$base" ] && git diff --quiet --no-ext-diff --no-renames "$base" HEAD -- \
     desktop-app/build.gradle.kts desktop-app/src/main \
+    beer-database/schemas/ \
+    beer-database/src/commonMain/kotlin/com/simtop/billionbeers/database/BeersDatabase.kt \
+    beer-database/src/commonMain/kotlin/com/simtop/billionbeers/database/Migrations.kt \
     gradle/ gradle.properties build.gradle.kts settings.gradle.kts build-logic/ Makefile \
     .github/workflows/ci.yml .github/scripts/detect-change-scope.sh \
     scripts/verify_desktop_distribution.py scripts/smoke_desktop_distribution.py; then

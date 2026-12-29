@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import platform
 import plistlib
+import sqlite3
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from smoke_desktop_distribution import SmokeError, smoke_distribution
+from smoke_desktop_distribution import SmokeError, smoke_distribution, smoke_upgrade
 
 
 class VerificationError(Exception):
@@ -109,6 +112,7 @@ def _verify_dmg(dmg: Path, app_name: str, require_arm64: bool, smoke: bool) -> l
             checked = _verify_app(mounted_app, require_arm64)
             if smoke:
                 smoke_distribution(mounted_app)
+                smoke_upgrade(mounted_app)
             return [str(dmg), *(f"{dmg.name}/{app_name}/{entry}" for entry in checked)]
         finally:
             _hdiutil("detach", str(mount))
@@ -130,6 +134,14 @@ def verify_distribution(
     return checked
 
 
+def _digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("application", type=Path)
@@ -138,14 +150,20 @@ def main() -> int:
     parser.add_argument("--smoke", action="store_true", help="Launch the app from the mounted DMG.")
     args = parser.parse_args()
     try:
+        digest = _digest(args.dmg) if args.smoke and args.dmg else None
         checked = verify_distribution(args.application, args.dmg, not args.skip_architecture, smoke=args.smoke)
-    except (OSError, VerificationError, SmokeError) as error:
+        if digest and digest != _digest(args.dmg):
+            raise VerificationError("DMG changed during verification")
+    except (OSError, sqlite3.Error, VerificationError, SmokeError) as error:
         print(f"Desktop distribution verification failed: {error}", file=sys.stderr)
         return 1
     print(f"Desktop distribution verification passed: {args.application}")
     print(f"Verified entries: {len(checked)}")
     if args.smoke:
         print(f"Desktop package smoke passed from mounted image: {args.dmg}")
+        print(f"Fresh catalog and Room 8 to 9 Favorites upgrade passed on {platform.system()} "
+              f"{platform.mac_ver()[0]} {platform.machine()}")
+        print(f"Tested DMG SHA-256: {digest}")
     return 0
 
 

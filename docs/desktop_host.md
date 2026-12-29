@@ -36,18 +36,29 @@ Run the packaged executable through its deterministic headless CLI path with:
 make desktop-package-smoke
 ```
 
-The smoke runs the structural checks and launches the macOS arm64 executable directly from the
-read-only image. It passes `--cli --data-dir` with an isolated temporary directory, then checks
-packaged process startup, bundled runtime and resources, database initialization, and a zero-row
-local read without contacting the API. It removes the temporary data and detaches the image.
+The smoke launches the packaged macOS arm64 executable twice from the read-only image. Each run
+uses an isolated temporary data directory and stays offline.
+
+1. `--cli` initializes a fresh database and reads an empty catalog.
+2. `--favorites` opens a database built from the exported Room 8 schema with one unavailable
+   favorite. The launcher must list that favorite. The verifier then reads the same database
+   and checks the Room 9 version and identity, both local flags and unset catalog positions.
+
+The verifier removes the temporary data, detaches the image and compares the DMG SHA-256
+before and after the checks. Retain the successful log with the tested Git revision and DMG.
+Compare the printed digest with `shasum -a 256 <path-to-dmg>` before reusing the result.
+A rebuilt DMG needs its own run. The digest identifies the tested bytes and conveys no
+developer identity. When the database version advances, update the schema pair and the
+preservation checks together.
 
 CI requires this check for changes to the Desktop app or packaging scripts, Gradle configuration
-or dependency metadata, build conventions, the Makefile, and the CI selector or workflow.
+or dependency metadata, Room schemas, database version or migrations, build conventions, the
+Makefile, and the CI selector or workflow.
 An explicit full CI dispatch from the default branch also runs the check.
 
 This evidence establishes that the declared package can be assembled, has the expected application
 structure/resources, and can start its offline CLI path. It does not claim GUI launch or rendering,
-live API behavior, network reachability, upgrade compatibility or migrations, Intel/universal support,
+live API behavior, network reachability, upgrades beyond the tested fixture, Intel/universal support,
 Linux or Windows support, signing, notarization, App Store distribution, or end-user installation. The
 package is unsigned and distribution remains local-only until a separate release request defines
 signing and hosting ownership.
