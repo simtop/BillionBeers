@@ -46,6 +46,13 @@ reported viewport, text scale, locale, theme, keyboard/insets, scroll position a
 needed. Check loading/error/recovery, warm/cold cache or lifecycle only where the symptom
 supports them; do not turn every report into an exhaustive matrix.
 
+For a Compose layout issue, check for a matching preview recipe before building the full
+app. If Android CLI is available, check `android preview list --help` and
+`android preview render --help`. List the target's previews, render the matching function
+with `--component-tree` in a fresh output directory and inspect the PNG as well as the tree.
+Check the renderer result for missing classes or placeholder output. For unsupported targets
+use the project's screenshot tests. A fixture cannot verify gestures, persistence or focus.
+
 Use existing fixtures or documented debug controls when useful and label that reproduction
 as simulated. Preserve user/developer data; project installation and reset rules apply.
 If tooling or state is unavailable, state the blocked boundary. If the symptom does not

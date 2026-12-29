@@ -301,6 +301,13 @@ async function verifyCompactFilterForms(devtools) {
   // Compose exposes text-field hints through semantics rather than DOM textContent.
   await waitFor(devtools, `location.hash === '#search' && ${accessibilityNodesExpression()}.filter(n => n.getAttribute('role') === 'textbox').length === 2`);
   await inspect('search', 1);
+  await clickControl(devtools, 'Styles');
+  await clickControl(devtools, 'Lager');
+  // A dismissed popup can leave its menu as the only accessible surface over visible results.
+  await waitForRouteContent(devtools, '#search', 'Web Smoke Lager');
+  await waitFor(devtools, `!${accessibilityNodesExpression()}.some(n => n.textContent.trim() === 'All styles')`);
+  await clickControl(devtools, 'Clear filters');
+  await waitForRouteContent(devtools, '#search', 'Type at least two characters to search');
   await clickControl(devtools, 'Back');
   await waitForRouteContent(devtools, '#catalog', 'Browse');
   await clickControl(devtools, 'Browse');
