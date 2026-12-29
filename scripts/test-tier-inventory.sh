@@ -34,42 +34,47 @@ done
 
 python3 - "$OUTPUT" "$ROOT" <<'PY'
 from pathlib import Path
+import json
+import os
 import sys
 
 output_path = sys.argv[1]
 root = Path(sys.argv[2]).resolve()
 
 
-def ignored(path: Path) -> bool:
-    return "build" in path.parts or ".gradle" in path.parts or ".git" in path.parts
-
-
-def files_below(path: Path) -> bool:
-    return any(p.is_file() for p in path.rglob("*") if not ignored(p))
-
-
 def source_files_below(path: Path) -> bool:
     return any(
         p.is_file() and p.suffix in {".java", ".kt"}
         for p in path.rglob("*")
-        if not ignored(p)
+        if not any(part in {"build", "bin", ".gradle", ".git"} for part in p.relative_to(path).parts)
     )
 
 
-def module_name(module_dir: Path) -> str:
-    relative = module_dir.relative_to(root)
-    return ":" + ":".join(relative.parts) if relative.parts else ":"
-
-
 def module_dirs():
-    for build_file in sorted(root.rglob("build.gradle.kts")):
-        if ignored(build_file):
+    # Match settings discovery without launching Gradle for offline reports.
+    excluded = {"build", "bin", "src", "gradle", "gradle-user-home", "config", "docs",
+                "scripts", "profile-out", "brain", "imagesForReadme", "rod", "node_modules"}
+    graph = root / "build/reports/module-graph/modules.json"
+    names = {}
+    if graph.is_file():
+        names = {node["relativeDirectory"]: node["path"] for node in json.loads(graph.read_text())["nodes"]}
+    modules = []
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if not name.startswith(".") and name not in excluded]
+        directory = Path(current)
+        if directory == root:
             continue
-        yield build_file.parent, build_file
+        script = next((name for name in ("build.gradle.kts", "build.gradle") if name in files), None)
+        if script:
+            relative = directory.relative_to(root)
+            # New modules and the separate convention build may be absent from the last graph.
+            name = names.get(relative.as_posix(), ":" + ":".join(relative.parts))
+            modules.append((name, directory, directory / script))
+    return sorted(modules)
 
 
 rows = []
-for module_dir, build_file in module_dirs():
+for name, module_dir, build_file in module_dirs():
     text = build_file.read_text(encoding="utf-8", errors="ignore")
     unit = (module_dir / "src/test").is_dir() and source_files_below(module_dir / "src/test")
     screenshot = "billionbeers.android.screenshot" in text
@@ -90,7 +95,7 @@ for module_dir, build_file in module_dirs():
     if not (unit or screenshot or instrumented or standalone or kmp_common or kmp_jvm or kmp_host or kmp_browser or kmp_native):
         continue
     rows.append((
-        module_name(module_dir),
+        name,
         "yes" if unit else "—",
         "yes" if screenshot else "—",
         "yes" if instrumented else "—",
