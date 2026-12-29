@@ -12,6 +12,9 @@ REPORT_PATTERNS = {
     "unit": "**/build/test-results/**/*.xml",
     "desktop": "desktop-app/build/test-results/test/*.xml",
     "web": "web-app/build/test-results/wasmJsBrowserTest/*.xml",
+    "phone-debug": "build/outputs/androidTest-results/managedDevice/debug/atdApi35/**/*.xml",
+    "phone-kmp": "build/outputs/androidTest-results/managedDevice/androidmain/atdApi35/**/*.xml",
+    "tablet": "app/build/outputs/androidTest-results/managedDevice/debug/pixelTabletApi35/**/*.xml",
     "managed-device": "**/build/outputs/androidTest-results/managedDevice/**/*.xml",
 }
 

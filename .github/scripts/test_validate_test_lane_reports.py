@@ -3,6 +3,8 @@
 
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -48,6 +50,52 @@ class ValidateTestLaneReportsTest(unittest.TestCase):
             self.assertTrue(
                 any("no executed tests" in error for error in MODULE.validate(root, "unit"))
             )
+
+    def test_device_reports_are_scoped_by_owner_variant_and_device(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def write(module, variant, device):
+                report = root / module / "build/outputs/androidTest-results/managedDevice" / variant / device / "TEST.xml"
+                report.parent.mkdir(parents=True, exist_ok=True)
+                report.write_text('<testsuite tests="1"><testcase classname="App" name="journey"/></testsuite>')
+
+            write("app", "debug", "pixelTabletApi35")
+            write("app", "releasesmoke", "atdApi35")
+            self.assertTrue(MODULE.validate(root / "app", "phone-debug"))
+            self.assertEqual([], MODULE.validate(root, "tablet", "App.journey"))
+            self.assertTrue(MODULE.validate(root, "tablet", "App.absent"))
+            write("app", "debug", "atdApi35")
+            self.assertEqual([], MODULE.validate(root / "app", "phone-debug"))
+            self.assertTrue(MODULE.validate(root / "feature/search", "phone-debug"))
+            write("database", "androidmain", "atdApi35")
+            self.assertEqual([], MODULE.validate(root / "database", "phone-kmp"))
+
+    def test_phone_gate_requires_every_scheduled_owner_before_repeats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = Path(__file__).with_name("verify-phone-reports.py").resolve()
+            graph = root / "build/reports/module-graph/modules.json"
+            graph.parent.mkdir(parents=True)
+            graph.write_text('{"nodes":[{"path":":app","relativeDirectory":"app"},'
+                             '{"path":":db","relativeDirectory":"db"}],'
+                             '"verificationTasks":{"instrumented":'
+                             '[":app:ciGroupDebugAndroidTest",":db:ciGroupAndroidDeviceTest"]}}')
+
+            def check():
+                return subprocess.run([sys.executable, str(script)], cwd=root, capture_output=True, text=True)
+
+            for owner, variant in (("app", "debug"), ("db", "androidmain")):
+                missing = check()
+                self.assertNotEqual(0, missing.returncode)
+                self.assertIn(f":{owner}:ciGroup", missing.stderr)
+                path = root / owner / "build/outputs/androidTest-results/managedDevice" / variant / "atdApi35"
+                path.mkdir(parents=True)
+                (path / "TEST.xml").write_text('<testsuite tests="1"/>')
+            self.assertEqual(0, check().returncode)
+
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertLess(workflow.index("verify-phone-reports.py"), workflow.index("name: initial-phone-reports"))
+        self.assertLess(workflow.index("name: initial-phone-reports"), workflow.index("id: repeat_instrumented_tests"))
 
     def test_requires_managed_device_reports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
