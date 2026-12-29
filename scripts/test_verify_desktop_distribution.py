@@ -3,16 +3,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from smoke_desktop_distribution import SmokeError
-from verify_desktop_distribution import VerificationError, verify_distribution
+from verify_desktop_distribution import VerificationError, main, verify_distribution
 
 
 class DesktopDistributionVerifierTest(unittest.TestCase):
@@ -82,6 +85,38 @@ class DesktopDistributionVerifierTest(unittest.TestCase):
             run_smoke.assert_called_once()
             self.assertEqual("detach", hdiutil.call_args.args[0][1])
             self.assertFalse(run_smoke.call_args.args[0].exists())
+
+    def test_upgrade_must_pass_from_the_mounted_image_before_success(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = self.make_app(root)
+            dmg = root / "test.dmg"
+            dmg.write_bytes(b"dmg")
+            with (
+                patch("verify_desktop_distribution.subprocess.run", side_effect=self.fake_hdiutil(app)) as hdiutil,
+                patch("verify_desktop_distribution.smoke_distribution") as fresh,
+                patch("verify_desktop_distribution.smoke_upgrade", side_effect=SmokeError("lost data")) as upgrade,
+            ):
+                with self.assertRaisesRegex(SmokeError, "lost data"):
+                    verify_distribution(app, dmg, require_arm64=False, smoke=True)
+            upgrade.assert_called_once_with(fresh.call_args.args[0])
+            self.assertNotEqual(app, upgrade.call_args.args[0])
+            self.assertEqual("detach", hdiutil.call_args.args[0][1])
+
+    def test_changed_dmg_cannot_produce_a_success_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dmg = root / "test.dmg"
+            dmg.write_bytes(b"before")
+            with (
+                patch.object(sys, "argv", ["verify", str(root), "--dmg", str(dmg), "--smoke"]),
+                patch("verify_desktop_distribution.verify_distribution", side_effect=lambda *a, **k: dmg.write_bytes(b"after")),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+                contextlib.redirect_stderr(io.StringIO()) as error,
+            ):
+                self.assertEqual(1, main())
+            self.assertIn("DMG changed", error.getvalue())
+            self.assertEqual("", output.getvalue())
 
     def test_corrupt_dmg_is_rejected_before_mount(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

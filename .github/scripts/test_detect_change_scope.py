@@ -191,6 +191,9 @@ with tempfile.TemporaryDirectory() as temporary:
     docs = android_head
     for path in (
         "desktop-app/src/main/resources/icon.icns", "gradle/libs.versions.toml",
+        "beer-database/schemas/com.simtop.billionbeers.database.BeersDatabase/8.json",
+        "beer-database/src/commonMain/kotlin/com/simtop/billionbeers/database/BeersDatabase.kt",
+        "beer-database/src/commonMain/kotlin/com/simtop/billionbeers/database/Migrations.kt",
         "gradle/wrapper/gradle-wrapper.properties", "scripts/verify_desktop_distribution.py",
         "scripts/smoke_desktop_distribution.py", ".github/workflows/ci.yml",
     ):
