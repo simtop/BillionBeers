@@ -82,6 +82,17 @@ class LocaleTest(unittest.TestCase):
             self.write(TITLE.replace("%1$s", token), "es", owner=owner)
             self.assertIn("numbered Compose", "\n".join(check(self.root, ["es"])))
 
+    def test_each_plural_item_needs_a_quantity_even_with_a_fallback(self):
+        for owner in ("app/src/main/res", "shared/src/commonMain/composeResources"):
+            self.write(COUNT, owner=owner)
+            for attribute in ("", ' quantity=" "'):
+                with self.subTest(owner=owner, attribute=attribute):
+                    extra = f"<item{attribute}>%1$d</item>"
+                    self.write(COUNT.replace("</plurals>", extra + "</plurals>"), "es", owner=owner)
+                    self.assertIn("missing plural quantity", "\n".join(check(self.root, ["es"])))
+            self.write(COUNT, "es", owner=owner)
+            self.assertEqual(check(self.root, ["es"]), [])
+
     def test_arrays_and_duplicate_quantities(self):
         array = '<string-array name="items"><item>%s</item><item>%d</item></string-array>'
         self.write(array + COUNT)

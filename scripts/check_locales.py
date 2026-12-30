@@ -76,6 +76,8 @@ def read_table(folder, errors, compose):
                 errors.append(f"{label}: empty {item.tag}")
             if item.tag == "plurals":
                 quantities = [child.get("quantity") for child in leaves]
+                if any(not quantity or not quantity.strip() for quantity in quantities):
+                    errors.append(f"{label}: missing plural quantity")
                 if "other" not in quantities or len(set(quantities)) != len(quantities):
                     errors.append(f"{label}: missing other or repeated plural form")
             signatures = []
