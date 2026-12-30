@@ -15,6 +15,7 @@
     { "name": "data", "match": "exact", "value": ":beer-data" },
     { "name": "database", "match": "exact", "value": ":beer-database" },
     { "name": "storage-api", "match": "exact", "value": ":beer-storage:api" },
+    { "name": "storage-fixture", "match": "exact", "value": ":beer-storage:fixtures" },
     { "name": "storage-browser", "match": "exact", "value": ":beer-storage:browser" },
     { "name": "network-api", "match": "exact", "value": ":beer-network:api" },
     { "name": "network-fixture", "match": "prefix", "value": ":beer-network:" },
@@ -56,6 +57,7 @@
     { "source": "data", "targets": ["core", "core-common", "domain-api", "storage-api", "network", "network-api"], "scopes": ["main"] },
     { "source": "database", "targets": ["core", "core-common", "storage-api"], "scopes": ["main"] },
     { "source": "storage-api", "targets": [], "scopes": ["main"] },
+    { "source": "storage-fixture", "targets": ["storage-api"], "scopes": ["main"] },
     { "source": "storage-browser", "targets": ["storage-api"], "scopes": ["main"] },
     { "source": "network", "targets": ["core-common", "network-api"], "scopes": ["main"] },
     { "source": "network-fixture", "targets": ["network-api"], "scopes": ["main"] },
@@ -82,6 +84,7 @@
     { "source": "design-system", "target": "shared-design-system", "reason": "the Android design-system facade exposes shared token types to existing consumers" },
     { "source": "core", "target": "domain-api", "reason": "the dynamic-feature graph bridge exposes repository contracts to feature graph factories" },
     { "source": "core", "target": "core-common", "reason": "core is the Android facade that exposes the pure-JVM core contract" },
+    { "source": "storage-fixture", "target": "storage-api", "reason": "storage contract tests supply a backend through BeersStorage" },
     { "source": "network-fixture", "target": "network-api", "reason": "the fixture module deliberately re-exports the transport-neutral service contract for tests" }
   ],
   "forbiddenCompileClasspathRoles": [
