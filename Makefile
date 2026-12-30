@@ -338,7 +338,7 @@ release-version-test: ## Verify automatic release versions, date boundaries and 
 
 .PHONY: build-logic-test
 build-logic-test: ## Run standalone convention-plugin tests without repeating app unit suites.
-	$(BROWSER_TEST_ENV) $(GRADLE_RUNNER) -p build-logic "-Pkotlin.daemon.jvmargs=$(BUILD_LOGIC_KOTLIN_DAEMON_ARGS)" $(TEST_FLAGS) :convention:test --continue
+	$(BROWSER_TEST_ENV) $(GRADLE_RUNNER) -p build-logic "-Pkotlin.daemon.jvmargs=$(BUILD_LOGIC_KOTLIN_DAEMON_ARGS)" $(TEST_FLAGS) :convention:test :foundation:test --continue
 
 CI_IMPACT_BASE ?= origin/master
 GRADLE_PROFILE_DIR ?= build/reports/profile
