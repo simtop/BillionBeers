@@ -33,6 +33,7 @@ dependencies {
   androidMainImplementation(project(":core"))
   androidMainImplementation(libs.roomKtx)
 
+  jvmTestImplementation(project(":beer-storage:fixtures"))
   jvmTestImplementation(libs.sqliteBundled)
   jvmTestImplementation(libs.coroutinesTest)
   add("iosArm64TestImplementation", kotlin("test"))
