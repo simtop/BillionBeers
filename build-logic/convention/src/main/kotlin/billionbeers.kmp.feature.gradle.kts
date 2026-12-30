@@ -1,31 +1,21 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
+import com.simtop.foundation.kmp.namespaceSuffix
 import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 apply(plugin = "billionbeers.kmp.compose")
 
 val libs = billionBeersCatalog()
-val namespaceSuffix =
-  project.path
-    .split(':')
-    .filter(String::isNotEmpty)
-    .joinToString(".") { segment ->
-      segment
-        .lowercase()
-        .replace(Regex("[^a-z0-9_]"), "_")
-        .let { normalized ->
-          if (normalized.firstOrNull()?.isDigit() == true) "_$normalized" else normalized
-        }
-    }
-check(namespaceSuffix.isNotEmpty()) {
+check(project != rootProject) {
   "billionbeers.kmp.feature must be applied to a named subproject"
 }
+val featureNamespace = "com.simtop.billionbeers.${namespaceSuffix(project)}"
 
 extensions.configure<KotlinMultiplatformExtension> {
   targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
-    namespace = "com.simtop.billionbeers.$namespaceSuffix"
+    namespace = featureNamespace
   }
 
   wasmJs { binaries.executable() }
