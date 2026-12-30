@@ -382,6 +382,7 @@ ci-report-test: ## Test CI diagnosis, evidence parsing, and incremental comment 
 	@python3 .github/scripts/test_detect_change_scope.py
 	@python3 .github/scripts/test_ios_framework_build.py
 	@python3 .github/scripts/test_update_ready_prs.py
+	@python3 scripts/test_junit_evidence.py
 	@python3 .github/scripts/test_validate_native_test_reports.py
 	@python3 .github/scripts/test_validate_test_lane_reports.py
 	@python3 scripts/test_verify_ios_simulator_artifacts.py

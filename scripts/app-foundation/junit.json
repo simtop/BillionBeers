@@ -1,0 +1,11 @@
+{
+  "files": {
+    "scripts/app-foundation/junit.LICENSE": "242e9b5335555b5fdae1edcc0ed2a850092795aff119edb70efb8cd7060e8d04",
+    "scripts/junit_evidence.py": "6cfbcb4b5b73c9f79f0c9715967ce9b154be533538641ddf0bfa26339b0761ac",
+    "scripts/test_junit_evidence.py": "b2085b56934dc7ccd16758d1276b562741c63eb4f9e987636b9c3adb6a609299"
+  },
+  "schema": 1,
+  "source_commit": "06e3f2fa53c5b2c9f7491263177cfb24e00b869a",
+  "source_repository": "https://github.com/simtop/app-foundation",
+  "version": 1
+}

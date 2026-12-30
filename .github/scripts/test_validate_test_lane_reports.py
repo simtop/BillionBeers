@@ -18,6 +18,14 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ValidateTestLaneReportsTest(unittest.TestCase):
+    def test_partial_skips_are_permitted_on_phone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = root / "build/outputs/androidTest-results/managedDevice/debug/atdApi35/TEST.xml"
+            report.parent.mkdir(parents=True)
+            report.write_text('<testsuite tests="2" skipped="1"/>')
+            self.assertEqual([], MODULE.validate(root, "phone-debug"))
+
     def test_desktop_and_web_require_their_own_executed_reports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -20,6 +20,15 @@ class ValidateNativeTestReportsTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text(xml)
 
+    def test_partial_skips_are_rejected_on_native(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            xml = '<testsuite tests="2" skipped="1"/>'
+            self.write_reports(root, {module: xml for module in MODULE.REQUIRED_MODULES})
+            errors = MODULE.validate(root)
+            for module in MODULE.REQUIRED_MODULES:
+                self.assertTrue(any(module in error and "skipped" in error for error in errors))
+
     def test_requires_complete_nonempty_successful_reports(self) -> None:
         xml = '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase name="ok"/></testsuite>'
         with tempfile.TemporaryDirectory() as directory:
