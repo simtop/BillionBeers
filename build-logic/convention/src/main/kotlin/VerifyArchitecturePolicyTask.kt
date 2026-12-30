@@ -103,7 +103,7 @@ abstract class VerifyArchitecturePolicyTask : DefaultTask() {
     return ArchitectureDeclaration(parts[0], parts[1], parts[2])
   }
 
-  private companion object {
+  companion object {
     const val RECORD_SEPARATOR = "\u001f"
   }
 }

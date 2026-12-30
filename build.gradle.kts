@@ -26,6 +26,7 @@ buildscript {
 
 plugins {
     id("billionbeers.module.graph")
+    id("billionbeers.architecture.policy")
     id("billionbeers.kmp.verification")
 
     alias(libs.plugins.metro) apply false
