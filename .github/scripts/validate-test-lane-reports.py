@@ -7,7 +7,9 @@ import argparse
 import json
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from junit_evidence import evaluate
 
 REPORT_PATTERNS = {
     "unit": "**/build/test-results/**/*.xml",
@@ -21,7 +23,13 @@ REPORT_PATTERNS = {
 
 
 def validate(root: Path, lane: str, require_test: str | None = None) -> list[str]:
-    return validate_reports(sorted(root.glob(REPORT_PATTERNS[lane])), lane, require_test)
+    owner = {
+        "name": lane,
+        "reports": REPORT_PATTERNS[lane],
+        "skips": "allow",
+        "required": [require_test] if require_test else [],
+    }
+    return evaluate(root, [owner])["problems"]
 
 
 def validate_units(root: Path, sources: Path, graph: dict, jvm_modules: list[str]) -> list[str]:
@@ -51,47 +59,15 @@ def validate_units(root: Path, sources: Path, graph: dict, jvm_modules: list[str
             owners[task] = directory
     if len(owners) == 1:
         return ["unit: no main-build test owners discovered"]
-    errors = []
+    selected = []
     for task, directory in owners.items():
-        reports = root / directory / "build/test-results" / task.rsplit(":", 1)[1]
-        errors.extend(validate_reports(sorted(reports.glob("*.xml")), task))
-    return errors
-
-
-def validate_reports(reports: list[Path], lane: str, require_test: str | None = None) -> list[str]:
-    if not reports:
-        return [f"{lane}: no JUnit reports were produced"]
-
-    tests = skipped = failures = errors_count = 0
-    required_test_executed = False
-    errors: list[str] = []
-    for report in reports:
-        try:
-            report_root = ET.parse(report).getroot()
-        except ET.ParseError as error:
-            errors.append(f"{lane}: malformed XML {report}: {error}")
-            continue
-        suites = [report_root] if report_root.tag == "testsuite" else list(report_root)
-        for suite in suites:
-            if suite.tag != "testsuite":
-                continue
-            tests += int(suite.attrib.get("tests", "0"))
-            skipped += int(suite.attrib.get("skipped", "0"))
-            failures += int(suite.attrib.get("failures", "0"))
-            errors_count += int(suite.attrib.get("errors", "0"))
-            for case in suite.findall("testcase"):
-                test_id = f"{case.attrib.get('classname', '')}.{case.attrib.get('name', '')}"
-                if test_id == require_test and case.find("skipped") is None:
-                    required_test_executed = True
-
-    executed = tests - skipped
-    if executed <= 0:
-        errors.append(f"{lane}: reports contain no executed tests (tests={tests}, skipped={skipped})")
-    if failures or errors_count:
-        errors.append(f"{lane}: reports contain failures={failures}, errors={errors_count}")
-    if require_test and not required_test_executed:
-        errors.append(f"{lane}: required test did not execute: {require_test}")
-    return errors
+        name = task.rsplit(":", 1)[1]
+        selected.append({
+            "name": task,
+            "reports": f"{directory}/build/test-results/{name}/*.xml",
+            "skips": "allow",
+        })
+    return evaluate(root, selected)["problems"]
 
 
 def main() -> int:
