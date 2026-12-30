@@ -6,6 +6,9 @@ import com.simtop.billionbeers.storage.api.FilterPresetCapacityReachedException
 import com.simtop.billionbeers.storage.api.MAX_STORED_FILTER_PRESETS
 import com.simtop.billionbeers.storage.api.StoredBeer
 import com.simtop.billionbeers.storage.api.StoredFilterPreset
+import com.simtop.billionbeers.storage.fixtures.StorageFactory
+import com.simtop.billionbeers.storage.fixtures.verifyCatalogGrowth
+import com.simtop.billionbeers.storage.fixtures.verifyDetailCache
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -89,26 +92,7 @@ class IndexedDbBeersStorageBrowserTest {
 
   @Test
   fun completedBookmarkSurvivesStorageReopenAndCanBeReopenedAfterGrowth() = runTest {
-    val databaseName = "billionbeers-paging-complete-${hashCode()}"
-    var storage = IndexedDbBeersStorage(databaseName)
-    try {
-      storage.awaitReady()
-      storage.insertPage(listOf(storedBeer("1")), "catalog:en", nextKey = 2, totalCount = 50)
-      storage.insertPage(listOf(storedBeer("50")), "catalog:en", nextKey = null, totalCount = 50)
-      assertTrue(storage.getPagingState("catalog:en")?.isComplete == true)
-      storage.close()
-
-      storage = IndexedDbBeersStorage(databaseName)
-      storage.awaitReady()
-      assertEquals(50, storage.getPagingState("catalog:en")?.totalCount)
-      assertTrue(storage.getPagingState("catalog:en")?.isComplete == true)
-
-      storage.insertPage(listOf(storedBeer("1")), "catalog:en", nextKey = 2, totalCount = 60)
-      assertTrue(storage.getPagingState("catalog:en")?.isComplete == false)
-      assertEquals(2, storage.getPagingState("catalog:en")?.nextKey)
-    } finally {
-      storage.close()
-    }
+    withDatabase("paging-complete") { verifyCatalogGrowth() }
   }
 
   @Test
@@ -128,36 +112,24 @@ class IndexedDbBeersStorageBrowserTest {
 
   @Test
   fun cacheBeersForDetailPreservesFlagsMembershipPositionsAndBookmarkAcrossReopen() = runTest {
-    val databaseName = "billionbeers-detail-cache-${hashCode()}"
-    var storage = IndexedDbBeersStorage(databaseName)
+    withDatabase("detail-cache") { verifyDetailCache() }
+  }
+
+  private suspend fun withDatabase(case: String, scenario: suspend StorageFactory.() -> Unit) {
+    val name = "billionbeers-$case-${hashCode()}"
+    val factory = StorageFactory { block ->
+      val storage = IndexedDbBeersStorage(name)
+      try {
+        storage.awaitReady()
+        block(storage)
+      } finally {
+        storage.close()
+      }
+    }
     try {
-      storage.awaitReady()
-      val first = storedBeer("catalog-first").copy(name = "First", availability = false, isFavorite = true)
-      val second = storedBeer("catalog-second").copy(name = "Second")
-      storage.insertPage(listOf(first, second), "catalog:en", nextKey = 3, totalCount = 50, pageKey = 2)
-      val bookmark = storage.getPagingState("catalog:en")
-
-      storage.cacheBeersForDetail(
-        listOf(
-          first.copy(name = "Updated", availability = true, isFavorite = false),
-          storedBeer("query-only"),
-        )
-      )
-
-      assertEquals(first.copy(name = "Updated"), storage.getBeerById("catalog-first"))
-      assertEquals(listOf("catalog-first", "catalog-second"), storage.observeCatalogBeers().first().map(StoredBeer::id))
-      assertEquals(bookmark, storage.getPagingState("catalog:en"))
-      assertEquals("query-only", storage.getBeerById("query-only")?.id)
-
-      storage.close()
-      storage = IndexedDbBeersStorage(databaseName)
-      storage.awaitReady()
-      assertEquals("query-only", storage.getBeerById("query-only")?.id)
-      assertEquals(listOf("catalog-first", "catalog-second"), storage.observeCatalogBeers().first().map(StoredBeer::id))
-      assertEquals(bookmark, storage.getPagingState("catalog:en"))
+      factory.scenario()
     } finally {
-      storage.deleteAll()
-      storage.close()
+      factory.withStorage { it.deleteAll() }
     }
   }
 

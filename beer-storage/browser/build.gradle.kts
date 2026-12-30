@@ -12,6 +12,9 @@ kotlin {
   }
 
   sourceSets {
+    getByName("wasmJsTest").dependencies {
+      implementation(project(":beer-storage:fixtures"))
+    }
     commonMain.dependencies {
       implementation(project(":beer-storage:api"))
       implementation(libs.kotlinx.coroutines.core)
