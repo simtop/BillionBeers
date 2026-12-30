@@ -1,3 +1,5 @@
+package com.simtop.foundation.policy
+
 import groovy.json.JsonSlurper
 import java.io.File
 import org.gradle.api.Project
@@ -32,14 +34,7 @@ data class ArchitecturePolicy(
   fun role(project: Project): String =
     role(
       project.path,
-      buildSet {
-        if (project.plugins.hasPlugin("com.android.dynamic-feature")) {
-          add("com.android.dynamic-feature")
-        }
-        if (project.plugins.hasPlugin("billionbeers.kmp.feature")) {
-          add("billionbeers.kmp.feature")
-        }
-      },
+      roles.mapNotNull { it.plugin }.filter(project.plugins::hasPlugin).toSet(),
     )
 
   fun role(path: String, plugins: Set<String> = emptySet()): String =
@@ -54,15 +49,7 @@ data class ArchitecturePolicy(
       matchesPath && (rule.plugin == null || rule.plugin in plugins)
     }?.name ?: "unknown"
 
-  fun roleForPath(path: String): String =
-    roles.firstOrNull { rule ->
-      rule.plugin == null && when (rule.match) {
-        "exact" -> path == rule.value
-        "prefix" -> path.startsWith(rule.value)
-        "suffix" -> path.endsWith(rule.value)
-        else -> false
-      }
-    }?.name ?: "unknown"
+  fun roleForPath(path: String): String = role(path)
 
   fun allows(source: String, target: String, scope: String): Boolean =
     allowedEdges.any {
@@ -75,26 +62,6 @@ data class ArchitecturePolicy(
   fun forbiddenRoles(source: String): Set<String> = forbiddenCompileClasspathRoles[source].orEmpty()
 
   companion object {
-    fun sharedFeaturePairViolations(
-      androidFeatureNames: Set<String>,
-      sharedFeatureNames: Set<String>,
-    ): List<String> =
-      buildList {
-        (androidFeatureNames - sharedFeatureNames).sorted().forEach { name ->
-          add(":feature:$name has no matching :shared:$name module")
-        }
-        (sharedFeatureNames - androidFeatureNames).sorted().forEach { name ->
-          add(":shared:$name has no matching :feature:$name module")
-        }
-      }
-
-    fun isSameNameFeaturePair(sourcePath: String, targetPath: String): Boolean {
-      if (!sourcePath.startsWith(":feature:") || !targetPath.startsWith(":shared:")) return false
-      val featureName = sourcePath.removePrefix(":feature:")
-      val sharedName = targetPath.removePrefix(":shared:")
-      return ':' !in featureName && ':' !in sharedName && featureName == sharedName
-    }
-
     fun load(file: File): ArchitecturePolicy {
       val root = JsonSlurper().parse(file) as? Map<*, *>
         ?: error("Architecture policy must be a JSON object: ${file.path}")
@@ -143,5 +110,3 @@ data class ArchitecturePolicy(
     } ?: error("Architecture policy field '$key' must be an array")
   }
 }
-
-fun Project.architectureRole(policy: ArchitecturePolicy): String = policy.role(this)

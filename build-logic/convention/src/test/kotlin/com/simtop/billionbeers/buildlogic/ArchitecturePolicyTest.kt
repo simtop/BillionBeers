@@ -1,5 +1,6 @@
 package com.simtop.billionbeers.buildlogic
 
+import com.simtop.foundation.policy.ArchitecturePolicy
 import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
@@ -32,21 +33,21 @@ class ArchitecturePolicyTest {
         ":feature:search has no matching :shared:search module",
         ":shared:detail has no matching :feature:detail module",
       ),
-      ArchitecturePolicy.sharedFeaturePairViolations(
+      FeaturePairs.sharedFeaturePairViolations(
         androidFeatureNames = setOf("catalog", "search"),
         sharedFeatureNames = setOf("catalog", "detail"),
       ),
     )
     assertTrue(
-      ArchitecturePolicy.sharedFeaturePairViolations(
+      FeaturePairs.sharedFeaturePairViolations(
           androidFeatureNames = setOf("catalog"),
           sharedFeatureNames = setOf("catalog"),
         )
         .isEmpty()
     )
-    assertTrue(ArchitecturePolicy.isSameNameFeaturePair(":feature:search", ":shared:search"))
-    assertFalse(ArchitecturePolicy.isSameNameFeaturePair(":feature:search", ":shared:detail"))
-    assertFalse(ArchitecturePolicy.isSameNameFeaturePair(":feature:search", ":shared:search:api"))
+    assertTrue(FeaturePairs.isSameNameFeaturePair(":feature:search", ":shared:search"))
+    assertFalse(FeaturePairs.isSameNameFeaturePair(":feature:search", ":shared:detail"))
+    assertFalse(FeaturePairs.isSameNameFeaturePair(":feature:search", ":shared:search:api"))
   }
 
   @Test

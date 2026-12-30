@@ -1,45 +1,9 @@
-import org.gradle.api.artifacts.ProjectDependency
+import com.simtop.foundation.policy.VerifyArchitecturePolicyTask
 
-check(project == rootProject) { "billionbeers.architecture.policy must be applied to the root project" }
+// Gradle applies plugins-block entries to a synthetic project while generating accessors.
+// Only the real consumer root has a checked-in policy.
+pluginManager.apply("foundation.architecture.policy")
 
-fun isKmpProject(project: Project): Boolean =
-  project.plugins.hasPlugin("org.jetbrains.kotlin.multiplatform")
-
-fun architectureCompileConfigurations(project: Project): List<org.gradle.api.artifacts.Configuration> {
-  val targetConfigurations = project.configurations.filter { configuration ->
-    val name = configuration.name.lowercase()
-    val isProductionCompileClasspath =
-      configuration.name.endsWith("MainCompileClasspath", ignoreCase = true) ||
-        configuration.name.endsWith("CompileClasspath", ignoreCase = true)
-    isProductionCompileClasspath &&
-      "test" !in name && "androidtest" !in name && "ksp" !in name
-  }
-  if (isKmpProject(project)) return targetConfigurations.sortedBy { it.name }
-  return listOf("debugCompileClasspath", "compileClasspath")
-    .mapNotNull(project.configurations::findByName)
-    .take(1)
-}
-
-fun isArchitectureProductionConfiguration(configurationName: String): Boolean {
-  val name = configurationName.lowercase()
-  if ("test" in name || "androidtest" in name || name == "ksp" || name.startsWith("ksp")) return false
-  return name == "api" || name.endsWith("api") ||
-    name == "implementation" || name.endsWith("implementation") ||
-    name == "compileonly" || name.endsWith("compileonly") ||
-    name == "runtimeonly" || name.endsWith("runtimeonly")
-}
-
-val architecturePolicyFile = rootProject.file("config/architecture/project-dependency-policy.json")
-check(architecturePolicyFile.isFile) {
-  "Missing checked-in architecture policy: ${architecturePolicyFile.invariantSeparatorsPath}"
-}
-
-val architecturePolicy = ArchitecturePolicy.load(architecturePolicyFile)
-val verifyArchitectureGraph =
-  tasks.register("verifyArchitectureGraph") {
-    group = "verification"
-    description = "Verifies the resolved project dependency graph against the checked-in architecture policy."
-  }
 val verifySharedFeaturePairs =
   tasks.register<VerifySharedFeaturePairsTask>("verifySharedFeaturePairs") {
     group = "verification"
@@ -47,12 +11,13 @@ val verifySharedFeaturePairs =
   }
 
 gradle.projectsEvaluated {
-  val separator = VerifyArchitecturePolicyTask.RECORD_SEPARATOR
-  val modules = rootProject.subprojects.filter { it.buildFile.isFile }.sortedBy { it.path }
-  val modulePaths = modules.map { it.path }.toSet()
-
-  val moduleRoleRecords = modules.map { project ->
-    listOf(project.path, architecturePolicy.role(project)).joinToString(separator)
+  val modules = rootProject.subprojects.filter { it.buildFile.isFile }
+  val paths = modules.map { it.path }
+  modules.forEach { module ->
+    val paired = paths.filter { FeaturePairs.isSameNameFeaturePair(module.path, it) }
+    module.tasks.withType<VerifyArchitecturePolicyTask>().configureEach {
+      allowedResolvedPaths.set(paired)
+    }
   }
   val androidFeatures =
     modules.filter { project ->
@@ -72,54 +37,6 @@ gradle.projectsEvaluated {
     androidFeatureNames.set(androidFeatures.map { featureName(it, ":feature") }.sorted())
     sharedFeatureNames.set(sharedFeatures.map { featureName(it, ":shared") }.sorted())
   }
-  verifyArchitectureGraph.configure { dependsOn(verifySharedFeaturePairs) }
-  modules.forEach { project ->
-    val compileConfigurations = architectureCompileConfigurations(project)
-    check(compileConfigurations.isNotEmpty() || !isKmpProject(project)) {
-      "${project.path} applies Kotlin Multiplatform but has no production *MainCompileClasspath " +
-        "configuration for architecture verification"
-    }
-    if (compileConfigurations.isEmpty()) return@forEach
-
-    val checks = compileConfigurations.map { configuration ->
-      val configurationName = configuration.name
-      val rootComponent = configuration.incoming.resolutionResult.rootComponent
-      val declarations = project.configurations.flatMap { declarationConfiguration ->
-        if (!isArchitectureProductionConfiguration(declarationConfiguration.name)) return@flatMap emptyList()
-        declarationConfiguration.dependencies
-          .withType(ProjectDependency::class.java)
-          .mapNotNull { dependency ->
-            if (dependency.path == project.path || dependency.path !in modulePaths) return@mapNotNull null
-            listOf(project.path, dependency.path, declarationConfiguration.name).joinToString(separator)
-          }
-      }.sorted()
-      val taskName = "verifyArchitecturePolicy${configurationName.replaceFirstChar { it.uppercase() }}"
-      project.tasks.register<VerifyArchitecturePolicyTask>(taskName) {
-        group = "verification"
-        description =
-          "Verifies this module's resolved $configurationName against the architecture policy."
-        projectPath.set(project.path)
-        projectRole.set(architecturePolicy.role(project))
-        policyFile.set(architecturePolicyFile)
-        this.configurationName.set(configurationName)
-        this.declarations.set(declarations)
-        this.moduleRoleRecords.set(moduleRoleRecords)
-        this.rootComponent.set(rootComponent)
-      }
-    }
-    val aggregate = project.tasks.register("verifyArchitecturePolicy") {
-      group = "verification"
-      description = "Verifies this module's resolved compile graphs against the architecture policy."
-      dependsOn(checks)
-    }
-    verifyArchitectureGraph.configure { dependsOn(aggregate) }
-  }
-  if (tasks.findByName("check") == null) {
-    tasks.register("check") {
-      group = "verification"
-      dependsOn(verifyArchitectureGraph)
-    }
-  } else {
-    tasks.named("check") { dependsOn(verifyArchitectureGraph) }
-  }
 }
+
+tasks.named("verifyArchitectureGraph") { dependsOn(verifySharedFeaturePairs) }

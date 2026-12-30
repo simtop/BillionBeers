@@ -1,16 +1,20 @@
 {
   "files": {
-    "build-logic/foundation/build.gradle.kts": "0a9191d1fe93a807dd4de5441243650a7f0bf275f7bf49393ae497b71d66af43",
+    "build-logic/foundation/build.gradle.kts": "6a5ebb839a693759144c9e88f1eab679bb971dda831b51a449c991a6a912db8a",
     "build-logic/foundation/src/main/kotlin/com/simtop/foundation/graph/GenerateModuleGraphTask.kt": "fd897b54c8878a9fdc6bb802099fb9affa8b616dd5d1281afaf082cce47c7010",
     "build-logic/foundation/src/main/kotlin/com/simtop/foundation/graph/ModuleGraphOptions.kt": "e71c3377fbd462f7823ee530ef550e7c7d3732c8bbb06f897f6a1a60b310de3c",
+    "build-logic/foundation/src/main/kotlin/com/simtop/foundation/policy/ArchitecturePolicy.kt": "7e862a82540e66aae381cf4d9fa273b740c573076d7dd251089b5f19b0d2c017",
+    "build-logic/foundation/src/main/kotlin/com/simtop/foundation/policy/VerifyArchitecturePolicyTask.kt": "ee5298f3bfd1e1e0fe778fde7b7b1f636ad121817eddfa74e650cc9a445e0cbf",
+    "build-logic/foundation/src/main/kotlin/foundation.architecture.policy.gradle.kts": "05abed9c55fb9306cf6dfe883d600c34bb3ff6ecd8e0fd461bb5b27e08a01a81",
     "build-logic/foundation/src/main/kotlin/foundation.module.graph.gradle.kts": "bebf14803439d4672a2371a7b0a7f5f4f6d0e3eb0104fb4965203d35e41a2118",
     "build-logic/foundation/src/main/resources/com/simtop/foundation/graph/module-graph/index.html": "1df3f5122b044ab26f57be12fbfad476428eb59b968384284d54856f7ab56c17",
     "build-logic/foundation/src/test/kotlin/com/simtop/foundation/graph/ModuleGraphPluginFunctionalTest.kt": "751d3c2a5285675b5c621f0cebe22df1878d322a7dd82a789f05bced3eebbe62",
+    "build-logic/foundation/src/test/kotlin/com/simtop/foundation/policy/PolicyFunctionalTest.kt": "1da0832e9fecac4640673c00a9c7ee867d52b7e4b691c30f8671c476d7f0d5bb",
     "build-logic/foundation/src/test/resources/module-graph-interactions.js": "71aa8fc42d03c409606e6eed77b6e8e8cbd59fb97912782f3d80067774ab737f",
     "scripts/app-foundation/gradle.LICENSE": "242e9b5335555b5fdae1edcc0ed2a850092795aff119edb70efb8cd7060e8d04"
   },
   "schema": 1,
-  "source_commit": "b988d38d8398ff9712a09fe8e4efd6d394549728",
+  "source_commit": "869dbdb18f67ea6a291f98517328a490a72f61a7",
   "source_repository": "https://github.com/simtop/app-foundation",
   "version": 1
 }
