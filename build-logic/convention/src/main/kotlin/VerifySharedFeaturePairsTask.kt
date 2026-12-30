@@ -11,7 +11,7 @@ abstract class VerifySharedFeaturePairsTask : DefaultTask() {
   @TaskAction
   fun verify() {
     val violations =
-      ArchitecturePolicy.sharedFeaturePairViolations(
+      FeaturePairs.sharedFeaturePairViolations(
         androidFeatureNames.get().toSet(),
         sharedFeatureNames.get().toSet(),
       )

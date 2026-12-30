@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.simtop.foundation"
-version = "1.0.0"
+version = "1.1.0"
 
 dependencies {
     implementation("org.webjars.npm:cytoscape:3.35.0")

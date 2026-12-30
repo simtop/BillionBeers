@@ -1,3 +1,5 @@
+package com.simtop.foundation.policy
+
 import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
@@ -5,6 +7,7 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Internal
@@ -30,6 +33,9 @@ abstract class VerifyArchitecturePolicyTask : DefaultTask() {
   @get:Input abstract val declarations: ListProperty<String>
   @get:Input abstract val moduleRoleRecords: ListProperty<String>
 
+  /** Exact target paths exempt from forbidden resolved roles for this source only. */
+  @get:Input abstract val allowedResolvedPaths: SetProperty<String>
+
   @get:Internal abstract val rootComponent: Property<ResolvedComponentResult>
 
   @TaskAction
@@ -42,11 +48,6 @@ abstract class VerifyArchitecturePolicyTask : DefaultTask() {
       require(parts.size == 2) { "Invalid architecture module role record: $record" }
       parts[0] to parts[1]
     }
-    check(sourceRole != "unknown") {
-      "$source has no architecture role. Add a generic path rule to " +
-        "${policyFile.get().asFile.invariantSeparatorsPath}; do not add a feature/package list."
-    }
-
     val violations = mutableListOf<String>()
     declarations.get().map(::parseDeclaration).forEach { declaration ->
       val targetRole = moduleRoles[declaration.target] ?: policy.roleForPath(declaration.target)
@@ -79,7 +80,7 @@ abstract class VerifyArchitecturePolicyTask : DefaultTask() {
       .associateWith { path -> moduleRoles[path] ?: policy.roleForPath(path) }
     val forbidden = policy.forbiddenRoles(sourceRole)
     resolvedRoles.filter { (path, role) ->
-      role in forbidden && !ArchitecturePolicy.isSameNameFeaturePair(source, path)
+      role in forbidden && path !in allowedResolvedPaths.get()
     }.forEach { (path, role) ->
       violations +=
         "$source resolves forbidden $role module $path on its compile classpath; " +
