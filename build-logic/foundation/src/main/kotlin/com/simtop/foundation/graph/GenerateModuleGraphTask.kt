@@ -1,4 +1,4 @@
-package com.simtop.billionbeers.buildlogic
+package com.simtop.foundation.graph
 
 import groovy.json.JsonOutput
 import java.nio.charset.StandardCharsets
@@ -268,7 +268,7 @@ abstract class GenerateModuleGraphTask : DefaultTask() {
 
   companion object {
     const val RECORD_SEPARATOR = "\u001F"
-    private const val HTML_TEMPLATE_RESOURCE = "com/simtop/billionbeers/buildlogic/module-graph/index.html"
+    private const val HTML_TEMPLATE_RESOURCE = "com/simtop/foundation/graph/module-graph/index.html"
     private const val CYTOSCAPE_VERSION_PROPERTIES = "META-INF/maven/org.webjars.npm/cytoscape/pom.properties"
     private const val CYTOSCAPE_RESOURCE_PREFIX = "META-INF/resources/webjars/cytoscape"
   }
