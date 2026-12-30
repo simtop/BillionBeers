@@ -1,5 +1,13 @@
 {
   "files": {
+    "build-logic/foundation-kmp/build.gradle.kts": "aa2ade440ae68214e8686dda72047ac33d7e2eddefd5f07695abbe9cd543acd2",
+    "build-logic/foundation-kmp/src/main/kotlin/com/simtop/foundation/kmp/FoundationTargets.kt": "ca13e9211ee56bc29bba2d19c215e9b91ed3b1937ec2d7e83b2db4990a8ee96f",
+    "build-logic/foundation-kmp/src/main/kotlin/foundation.kmp.compose.gradle.kts": "bb73ba87daa5fb1b86bdc6e9592a933bf1d6568b81415c34263a048e9f73c1c0",
+    "build-logic/foundation-kmp/src/main/kotlin/foundation.kmp.library.gradle.kts": "9613b8b880ca3d50c6a5b41a189d393c81c73ba35f035a727b3c495eaa2c676a",
+    "build-logic/foundation-kmp/src/main/kotlin/foundation.kmp.verification.gradle.kts": "86496d8fbb67f0394cdae7c314658565dd088f281de9538e5d0cc1dd0e48fa78",
+    "build-logic/foundation-kmp/src/test/kotlin/com/simtop/foundation/kmp/ComposeFunctionalTest.kt": "05c2ba28ab2dc7037d43fdd20268e97dc386c601910c9d14991dbc6ba680fc8c",
+    "build-logic/foundation-kmp/src/test/kotlin/com/simtop/foundation/kmp/KmpVerificationFunctionalTest.kt": "9c91865fa70990bf5165a0778fc6854ddcdab5c6730ab999fc4bb512dbeb352a",
+    "build-logic/foundation-kmp/src/test/kotlin/com/simtop/foundation/kmp/TargetsFunctionalTest.kt": "b185d6a9139170171a2d9cd1fd728c0e11fc92fcd256065d384ac6193d0e4942",
     "build-logic/foundation/build.gradle.kts": "6a5ebb839a693759144c9e88f1eab679bb971dda831b51a449c991a6a912db8a",
     "build-logic/foundation/src/main/kotlin/com/simtop/foundation/graph/GenerateModuleGraphTask.kt": "fd897b54c8878a9fdc6bb802099fb9affa8b616dd5d1281afaf082cce47c7010",
     "build-logic/foundation/src/main/kotlin/com/simtop/foundation/graph/ModuleGraphOptions.kt": "e71c3377fbd462f7823ee530ef550e7c7d3732c8bbb06f897f6a1a60b310de3c",
@@ -14,7 +22,7 @@
     "scripts/app-foundation/gradle.LICENSE": "242e9b5335555b5fdae1edcc0ed2a850092795aff119edb70efb8cd7060e8d04"
   },
   "schema": 1,
-  "source_commit": "869dbdb18f67ea6a291f98517328a490a72f61a7",
+  "source_commit": "58f06169fdd4724fd0720faa0c71488693d92060",
   "source_repository": "https://github.com/simtop/app-foundation",
   "version": 1
 }
