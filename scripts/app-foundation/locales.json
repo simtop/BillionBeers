@@ -1,0 +1,11 @@
+{
+  "files": {
+    "scripts/app-foundation/locales.LICENSE": "242e9b5335555b5fdae1edcc0ed2a850092795aff119edb70efb8cd7060e8d04",
+    "scripts/check_locales.py": "46ce983463be612e34683d848e24b71393f8dfd9c932e577d6b541ec45eb6b20",
+    "scripts/test_check_locales.py": "c19f2efb3c0dc0283923fca2ab3c8f4341e414f27ac5fa316ef6e6bed901bf6f"
+  },
+  "schema": 1,
+  "source_commit": "19bbf28298adb8a7ee35032ef69246ff3749ea53",
+  "source_repository": "https://github.com/simtop/app-foundation",
+  "version": 1
+}
