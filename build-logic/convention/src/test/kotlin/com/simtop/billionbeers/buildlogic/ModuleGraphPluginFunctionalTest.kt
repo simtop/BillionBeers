@@ -9,9 +9,7 @@ import java.nio.file.Path
 import java.util.Properties
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import org.gradle.testkit.runner.GradleRunner
@@ -272,15 +270,6 @@ class ModuleGraphPluginFunctionalTest {
   }
 
   private fun writeFixture() {
-    val policy = generateSequence(Path.of(System.getProperty("user.dir"))) { it.parent }
-      .map { it.resolve("config/architecture/project-dependency-policy.json") }
-      .firstOrNull { it.exists() }
-      ?: error("Could not find the checked-in architecture policy")
-    testProjectDir.resolve("config/architecture").createDirectories()
-    policy.copyTo(
-      testProjectDir.resolve("config/architecture/project-dependency-policy.json"),
-      overwrite = true,
-    )
     writeFile(
       "settings.gradle.kts",
       """

@@ -16,6 +16,25 @@ class ArchitecturePolicyFunctionalTest {
   @TempDir lateinit var testProjectDir: Path
 
   @Test
+  fun `enforcement requires a policy file`() {
+    writeFixture(listOf(":core"), "")
+    testProjectDir.resolve("config/architecture/project-dependency-policy.json").toFile().delete()
+
+    val result = runner().withArguments("verifyArchitectureGraph").buildAndFail()
+
+    assertTrue(result.output.contains("Missing checked-in architecture policy"), result.output)
+  }
+
+  @Test
+  fun `enforcement rejects an unmapped module`() {
+    writeFixture(listOf(":unmapped"), "")
+
+    val result = runner().withArguments("verifyArchitectureGraph").buildAndFail()
+
+    assertTrue(result.output.contains("has no architecture role"), result.output)
+  }
+
+  @Test
   fun `resolved graph rejects feature to feature`() {
     writeFixture(
       includes = listOf(":feature:alpha", ":feature:beta"),
@@ -136,7 +155,7 @@ class ArchitecturePolicyFunctionalTest {
     )
     testProjectDir.resolve("build.gradle.kts").writeText(
       """
-        plugins { id("billionbeers.module.graph") }
+        plugins { id("billionbeers.architecture.policy") }
         subprojects { apply(plugin = "java-library") }
         $dependencies
       """.trimIndent(),
@@ -169,7 +188,7 @@ class ArchitecturePolicyFunctionalTest {
     )
     testProjectDir.resolve("build.gradle.kts").writeText(
       """
-      plugins { id("billionbeers.module.graph") }
+      plugins { id("billionbeers.architecture.policy") }
       """.trimIndent(),
     )
     listOf(":core", ":feature:alpha").forEach { module ->
