@@ -7,6 +7,9 @@ import com.simtop.billionbeers.database.localsources.BeersLocalSourceImpl
 import com.simtop.billionbeers.database.models.BeerDbModel
 import com.simtop.billionbeers.database.models.SavedFilterPresetDbModel
 import com.simtop.billionbeers.storage.api.StoredBeer
+import com.simtop.billionbeers.storage.fixtures.StorageFactory
+import com.simtop.billionbeers.storage.fixtures.verifyCatalogGrowth
+import com.simtop.billionbeers.storage.fixtures.verifyDetailCache
 import com.simtop.core.core.EpochTimeProvider
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -133,18 +136,8 @@ class BeersDatabaseJvmTest {
   }
 
   @Test
-  fun insertPagePersistsCompletionAndRefreshCanReopenAfterGrowth() = runBlocking {
-    val dao = db.beersDao()
-    dao.insertPage(listOf(beer("1")), "catalog:en", 2, 50, 10L)
-    dao.insertPage(listOf(beer("50")), "catalog:en", null, 50, 20L)
-
-    assertTrue(dao.getPagingState("catalog:en")?.isComplete == true)
-    assertEquals(2, dao.getPagingState("catalog:en")?.nextKey)
-
-    dao.insertPage(listOf(beer("1")), "catalog:en", 2, 60, 30L)
-
-    assertFalse(dao.getPagingState("catalog:en")?.isComplete == true)
-    assertEquals(2, dao.getPagingState("catalog:en")?.nextKey)
+  fun completedBookmarkSurvivesReopenAndRefreshAfterGrowth() = runBlocking {
+    fileStorage().verifyCatalogGrowth()
   }
 
   @Test
@@ -241,27 +234,15 @@ class BeersDatabaseJvmTest {
   }
 
   @Test
-  fun cacheBeersForDetailPreservesFlagsCatalogMembershipAndBookmark() = runBlocking {
+  fun detailCachePreservesCatalogStateAcrossReopen() = runBlocking {
+    fileStorage().verifyDetailCache()
+  }
+
+  @Test
+  fun detailOnlyRowHasNoCatalogMembership() = runBlocking {
     val dao = db.beersDao()
-    val catalog = beer("catalog", availability = false, isFavorite = true)
-    dao.insertPage(listOf(catalog), "catalog:en", 4, 100, 10L)
-    val bookmark = dao.getPagingState("catalog:en")
-
-    dao.cacheBeersForDetail(
-      listOf(
-        catalog.copy(name = "Updated", availability = true, isFavorite = false),
-        beer("query"),
-      )
-    )
-
-    assertEquals(2, dao.getCount())
-    assertEquals(listOf("catalog"), dao.getCatalogBeers().first().map(BeerDbModel::id))
-    assertEquals(
-      beer("catalog", name = "Updated", availability = false, isFavorite = true),
-      dao.getBeerById("catalog"),
-    )
+    dao.cacheBeersForDetail(listOf(beer("query")))
     assertEquals(false, dao.getBeerById("query")?.isInCatalog)
-    assertEquals(bookmark, dao.getPagingState("catalog:en"))
   }
 
   @Test
@@ -519,6 +500,15 @@ class BeersDatabaseJvmTest {
     Room.inMemoryDatabaseBuilder { BeersDatabaseConstructor.initialize() }
       .setDriver(BundledSQLiteDriver())
       .build()
+
+  private fun fileStorage() = StorageFactory { block ->
+    val database = newFileDatabase(File(databaseDirectory, "contract.db").absolutePath)
+    try {
+      block(BeersLocalSourceImpl(database))
+    } finally {
+      database.close()
+    }
+  }
 
   private fun newFileDatabase(file: String): BeersDatabase =
     Room.databaseBuilder(file) { BeersDatabaseConstructor.initialize() }
