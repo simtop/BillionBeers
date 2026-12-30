@@ -105,7 +105,9 @@ jobs:
         run: python3 .github/scripts/test_check_room_schemas.py
 
       - name: Test locale parity guard
-        run: python3 .github/scripts/test_check_locale_parity.py
+        run: |
+          python3 scripts/test_check_locales.py
+          python3 .github/scripts/test_check_locale_parity.py
 
       - name: Test APK size budget guard
         run: python3 scripts/test_check_apk_size_budget.py

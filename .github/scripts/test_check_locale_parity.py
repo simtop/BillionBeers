@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-import importlib.util
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from xml.etree import ElementTree
 
 SCRIPT = Path(__file__).with_name("check-locale-parity.py")
-SPEC = importlib.util.spec_from_file_location("check_locale_parity", SCRIPT)
-CHECKER = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(CHECKER)
 
 
 class LocaleParityTest(unittest.TestCase):
@@ -48,10 +45,20 @@ class LocaleParityTest(unittest.TestCase):
     def write(self, locale, content):
         self.paths[locale].write_text(content, encoding="utf-8")
 
-    def check(self):
-        return CHECKER.check_locale_files(
-            [path for path in self.paths.values() if path.is_file()]
+    def run_checker(self):
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--repo-root", self.root],
+            text=True, capture_output=True, timeout=10,
         )
+
+    def check(self):
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 1 if result.stderr else 0, result.stderr)
+        return result.stderr.splitlines()
+
+    def test_bad_root_returns_usage_error(self):
+        self.root = self.root / "missing"
+        self.assertEqual(self.run_checker().returncode, 2)
 
     def test_default_only_android_and_compose_resources_require_both_locales(self):
         compose_default = (
@@ -69,23 +76,25 @@ class LocaleParityTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        errors = CHECKER.check_locale_files([self.paths["default"], compose_default])
+        self.paths["-fr"].unlink()
+        self.paths["-es"].unlink()
+        errors = "\n".join(self.check())
 
         for resource_dir in (self.resource_dir, compose_default.parent.parent):
             for locale in ("fr", "es"):
                 self.assertIn(
-                    f"{resource_dir}: missing values-{locale}/strings.xml", errors
+                    f"{resource_dir}/values-{locale}: missing", errors
                 )
 
     def test_deleting_both_locales_is_detected(self):
         self.paths["-fr"].unlink()
         self.paths["-es"].unlink()
 
-        errors = self.check()
+        errors = "\n".join(self.check())
 
         for locale in ("fr", "es"):
             self.assertIn(
-                f"{self.resource_dir}: missing values-{locale}/strings.xml", errors
+                f"{self.resource_dir}/values-{locale}: missing", errors
             )
 
     def test_default_with_only_nontranslatable_entries_needs_no_locales(self):
@@ -94,7 +103,9 @@ class LocaleParityTest(unittest.TestCase):
             '<resources><string name="internal" translatable="false">Internal</string></resources>',
         )
 
-        self.assertEqual(CHECKER.check_locale_files([self.paths["default"]]), [])
+        self.paths["-fr"].unlink()
+        self.paths["-es"].unlink()
+        self.assertEqual(self.check(), [])
 
     def test_matching_locales_allow_reordered_arguments_and_plural_categories(self):
         self.assertEqual(self.check(), [])
@@ -104,8 +115,8 @@ class LocaleParityTest(unittest.TestCase):
 
         errors = self.check()
 
-        self.assertTrue(any("missing <string name=\"title\">" in error for error in errors))
-        self.assertTrue(any("unknown <string name=\"extra\">" in error for error in errors))
+        self.assertTrue(any("missing title" in error for error in errors))
+        self.assertTrue(any("unknown extra" in error for error in errors))
 
     def test_placeholder_type_or_position_changes_fail(self):
         self.write(
@@ -118,23 +129,25 @@ class LocaleParityTest(unittest.TestCase):
         self.assertTrue(any("placeholder mismatch" in error for error in self.check()))
 
     def test_escaped_percent_is_not_an_argument(self):
-        element = ElementTree.fromstring('<string name="format">Literal %%s: %1$d</string>')
+        for locale in self.paths:
+            value = "Literal %%s: %1$d" if locale == "default" else "%1$d"
+            self.write(locale, f'<resources><string name="format">{value}</string></resources>')
+        self.assertEqual(self.check(), [])
 
-        self.assertEqual(CHECKER.placeholder_patterns(element), {(('1', 'd'),)})
+    def test_spanish_plural_needs_other_even_when_placeholders_match(self):
+        path = self.paths["-es"]
+        self.write("-es", path.read_text().replace('<item quantity="other">%1$d cervezas</item>', ''))
+        self.assertIn("missing other", "\n".join(self.check()))
 
     def test_one_missing_locale_fails(self):
-        errors = CHECKER.check_locale_files(
-            [self.paths["default"], self.paths["-fr"]]
-        )
-
-        self.assertTrue(any("missing values-es/strings.xml" in error for error in errors))
+        self.paths["-es"].unlink()
+        self.assertIn("values-es: missing title", "\n".join(self.check()))
 
     def test_orphan_locale_tables_without_default_fail(self):
-        errors = CHECKER.check_locale_files(
-            [self.paths["-fr"], self.paths["-es"]]
-        )
-
-        self.assertIn(f"{self.resource_dir}: missing values/strings.xml", errors)
+        self.paths["default"].unlink()
+        errors = "\n".join(self.check())
+        for locale in ("fr", "es"):
+            self.assertIn(f"values-{locale}: unknown title", errors)
 
 
 if __name__ == "__main__":
