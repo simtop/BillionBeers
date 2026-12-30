@@ -851,7 +851,9 @@ os.execv(git, [git, *args])
         kmp_library_convention = (
             root / "build-logic/convention/src/main/kotlin/billionbeers.kmp.library.gradle.kts"
         ).read_text()
-        kmp_android_plugin = re.search(r'id\("([^"]+)"\)', kmp_library_convention).group(1)
+        kmp_android_plugin = "com.android.kotlin.multiplatform.library"
+        self.assertIn(f'id("{kmp_android_plugin}")', kmp_library_convention)
+        self.assertIn(kmp_android_plugin, managed_device_plugins)
         for current, directories, filenames in os.walk(root):
             directories[:] = [
                 name for name in directories if name not in excluded and not name.startswith(".")
@@ -866,13 +868,10 @@ os.execv(git, [git, *args])
                 if any(plugin in source for plugin in opt_in_ids):
                     module = ":" + ":".join(relative.parent.parts)
                     standalone_test_app = 'id("com.android.test")' in source
-                    # The managed-device convention currently configures AGP application/library/
-                    # dynamic-feature/test plugins. The KMP Android plugin is not among those
-                    # callbacks, so KMP androidTest sources are not an active managed-device lane.
-                    if ('id("billionbeers.kmp.library")' in source
-                            and kmp_android_plugin not in managed_device_plugins):
-                        continue
-                    modules[module] = standalone_test_app
+                    if 'id("billionbeers.kmp.library")' in source:
+                        modules[module] = "assembleAndroidDeviceTest"
+                    else:
+                        modules[module] = "assembleReleaseSmoke" if standalone_test_app else "assembleDebugAndroidTest"
 
         self.assertTrue(modules, "No real managed-device modules were discovered")
 
@@ -886,13 +885,11 @@ os.execv(git, [git, *args])
         debug_tasks = tasks("VERIFICATION_METADATA_CANDIDATE_DEBUG_DEVICE_TASKS")
         smoke_tasks = tasks("VERIFICATION_METADATA_CANDIDATE_SMOKE_DEVICE_TASKS")
         failures = []
-        for module, standalone_test_app in sorted(modules.items()):
-            expected = (
-                f"{module}:assembleReleaseSmoke" if standalone_test_app
-                else f"{module}:assembleDebugAndroidTest"
-            )
+        for module, task_name in sorted(modules.items()):
+            expected = f"{module}:{task_name}"
             matching = [task for task in debug_tasks if task.startswith(f"{module}:") and task in {
                 f"{module}:assembleDebugAndroidTest",
+                f"{module}:assembleAndroidDeviceTest",
                 f"{module}:assembleReleaseSmoke",
             }]
             if matching != [expected]:

@@ -70,6 +70,11 @@ class ValidateTestLaneReportsTest(unittest.TestCase):
 
             write("desktop-app", "test")
             write("build-logic/convention", "test")
+            problems = errors()
+            self.assertEqual(5, len(problems))
+            for plugin in ("foundation", "foundation-kmp"):
+                self.assertTrue(any(f":build-logic:{plugin}:test" in error for error in problems))
+                write(f"build-logic/{plugin}", "test")
             self.assertEqual(3, len(errors()))
             for task in ("jvmTest", "testAndroidHostTest", "wasmJsBrowserTest"):
                 write("shared/sample", task)

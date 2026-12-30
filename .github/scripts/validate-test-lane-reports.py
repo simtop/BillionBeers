@@ -42,7 +42,7 @@ def validate_units(root: Path, sources: Path, graph: dict, jvm_modules: list[str
         "testAndroidHostTest": ("commonTest", "androidHostTest"),
         "wasmJsBrowserTest": ("commonTest", "wasmJsTest"),
     }
-    owners = {":build-logic:convention:test": "build-logic/convention"}
+    owners = {}
     tasks = graph["verificationTasks"]["unit"]
     for module in jvm_modules:
         if f"{module}:test" not in tasks:
@@ -57,8 +57,10 @@ def validate_units(root: Path, sources: Path, graph: dict, jvm_modules: list[str
                for folder in source_sets[name]
                for path in (sources / directory / "src" / folder).rglob("*")):
             owners[task] = directory
-    if len(owners) == 1:
+    if not owners:
         return ["unit: no main-build test owners discovered"]
+    for plugin in ("convention", "foundation", "foundation-kmp"):
+        owners[f":build-logic:{plugin}:test"] = f"build-logic/{plugin}"
     selected = []
     for task, directory in owners.items():
         name = task.rsplit(":", 1)[1]

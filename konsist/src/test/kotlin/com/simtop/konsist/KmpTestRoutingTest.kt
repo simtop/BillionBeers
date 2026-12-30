@@ -9,10 +9,17 @@ class KmpTestRoutingTest {
   @Test
   fun `Makefile delegates module test routing to Gradle`() {
     val makefile = File(repoRoot(), "Makefile").readText()
-    val gradleConvention =
+    val adapter =
       File(
           repoRoot(),
           "build-logic/convention/src/main/kotlin/billionbeers.kmp.verification.gradle.kts",
+        )
+        .readText()
+    assertTrue(adapter.contains("id(\"foundation.kmp.verification\")"))
+    val gradleConvention =
+      File(
+          repoRoot(),
+          "build-logic/foundation-kmp/src/main/kotlin/foundation.kmp.verification.gradle.kts",
         )
         .readText()
 

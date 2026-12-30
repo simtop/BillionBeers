@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.detekt.gradlePlugin)
     implementation(libs.paparazzi.plugin)
     implementation(project(":foundation"))
+    implementation(project(":foundation-kmp"))
     implementation(files(files((libs as Any).javaClass.superclass.protectionDomain.codeSource.location)))
 
     testImplementation(gradleTestKit())
