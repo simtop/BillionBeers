@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Compile incompatible libraries and consumers; exercise the real bytecode checker."""
-import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -18,7 +17,8 @@ class LinkageTest(unittest.TestCase):
     def setUpClass(cls):
         cls.compiled = tempfile.TemporaryDirectory()
         subprocess.run(["javac", "-cp", str(JAPICMP), "-d", cls.compiled.name,
-                        str(ROOT / "CheckDependencyLinkage.java")], check=True, capture_output=True)
+                        str(ROOT / "dependency-linkage" / "CheckDependencyLinkage.java"),
+                        str(ROOT / "dependency-linkage" / "Run.java")], check=True, capture_output=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -71,8 +71,11 @@ class LinkageTest(unittest.TestCase):
         manifest = self.root / "input files" / "inputs.tsv"
         manifest.parent.mkdir(exist_ok=True)
         manifest.write_text("".join(f"{kind}\t{label}\t{path}\n" for kind, label, path in rows))
+        return self.run_checker(manifest)
+
+    def run_checker(self, manifest):
         return subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                               "CheckDependencyLinkage", str(manifest), "risks.tsv"],
+                               "Run", str(manifest), "risks.tsv"],
                               cwd=self.root, capture_output=True, text=True)
 
     def test_malformed_row_cannot_pass_with_valid_project(self):
@@ -153,6 +156,38 @@ class LinkageTest(unittest.TestCase):
         self.assertIn("unused", (artifacts / "reports/lib-api.xml").read_text())
         self.assertIn("kept", (artifacts / "reports/referenced-apis.tsv").read_text())
         self.assertNotIn("unused", (artifacts / "reports/linkage-risks.tsv").read_text())
+
+    def test_only_the_broken_split_reports_the_used_removal(self):
+        old = self.compile("old", {"lib/Api.java": "package lib; public class Api { public void call() {} }"})
+        broken = self.compile("broken", {"lib/Api.java": "package lib; public class Api {}"})
+        client = self.compile("client", {
+            "Client.java": "class Client { void use(lib.Api api) { api.call(); } }",
+        }, [old])
+        platform = self.root / "platform"
+        platform.mkdir()
+        contexts = []
+        for name, candidate in [("app", old), ("browse", broken), ("detail", old)]:
+            directory = self.root / name
+            directory.mkdir()
+            contexts.append(f":{name}\t{directory}\n")
+            (directory / "before.txt").write_text("lib:api:1\n")
+            (directory / "after.txt").write_text("lib:api:2\n")
+            (directory / "artifacts.tsv").write_text(f"old\tlib:api:1\t{old}\nnew\tlib:api:2\t{candidate}\n")
+            (directory / "consumers.tsv").write_text(
+                f"project\t:app\t{client}\nconsumer\tscoped-copy\t{old}\nplatform\tfixture\t{platform}\n")
+        (self.root / "contexts.tsv").write_text("".join(contexts))
+        result = subprocess.run(["python3", "-I", str(ROOT / "check-dependency-api.py"),
+            "--old-graph", str(self.root / "app/before.txt"), "--new-graph", str(self.root / "app/after.txt"),
+            "--artifacts", str(self.root), "--japicmp", str(JAPICMP)], capture_output=True, text=True)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        for name in ("app", "browse", "detail"):
+            reports = self.root / name / "reports"
+            risk = (reports / "linkage-risks.tsv").read_text()
+            usage = (reports / "referenced-apis.tsv").read_text()
+            symbol = ":app!Client\tlib.Api#call()V"
+            self.assertEqual(name == "browse", symbol in risk, risk)
+            expected = "regression" if name == "browse" else "resolves-in-candidate"
+            self.assertIn(f"{symbol}\t{expected}", usage)
 
     def test_precompiled_transitive_consumer_blocks(self):
         result, report = self.fixture("public class Api { public void internal() {} }", "public class Api {}",
@@ -289,9 +324,7 @@ class LinkageTest(unittest.TestCase):
             ("project", ":app", project),
         ]
         manifest.write_text("".join(f"{kind}\t{label}\t{path}\n" for kind, label, path in rows))
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")],
-                                capture_output=True, text=True)
+        result = self.run_checker(manifest)
         report = (self.root / "risks.tsv").read_text()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr + report)
         self.assertNotIn("class/interface kind changed", report)
@@ -310,8 +343,7 @@ class LinkageTest(unittest.TestCase):
             pass
         manifest = self.root / "inputs.tsv"
         manifest.write_text(f"old\tremoved-module\t{old}\nnew\tempty\t{empty}\nchanged\tremoved-module\t{old}\nproject\t:feature\t{consumer}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("lib.Gone", result.stdout)
 
@@ -321,8 +353,7 @@ class LinkageTest(unittest.TestCase):
         manifest = self.root / "inputs.tsv"
         manifest.write_text(f"old\tremoved-module\t{old}\nchanged\tremoved-module\t{old}\n"
                             f"consumer\tother-scope-copy\t{old}\nproject\t:app\t{consumer}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("lib.Gone", result.stdout)
 
@@ -331,8 +362,7 @@ class LinkageTest(unittest.TestCase):
         consumer = self.compile("consumer", {"app/Client.java": "package app; public class Client { javassist.CtClass field; }"}, [old])
         manifest = self.root / "inputs.tsv"
         manifest.write_text(f"old\tremoved-module\t{old}\nchanged\tremoved-module\t{old}\nproject\t:app\t{consumer}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("javassist.CtClass", result.stdout)
 
@@ -349,8 +379,7 @@ class LinkageTest(unittest.TestCase):
         manifest.write_text(f"old\tsupport:1\t{support}\nold\tupdated:1\t{before}\n"
             f"new\tsupport:1\t{future if provide_required else support}\nnew\tupdated:2\t{after}\n"
             f"changed\tupdated:1\t{before}\nchanged\tupdated:2\t{after}\nproject\t:app\t{consumer}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         return result
 
     def test_updated_library_requires_missing_method_in_unchanged_dependency(self):
@@ -371,8 +400,7 @@ class LinkageTest(unittest.TestCase):
     def test_missing_consumer_input_fails_closed(self):
         manifest = self.root / "inputs.tsv"
         manifest.write_text(f"project\t:app\t{self.root / 'missing.jar'}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         self.assertEqual(2, result.returncode)
 
     def test_empty_project_output_does_not_pass_with_dependency_classes(self):
@@ -381,8 +409,7 @@ class LinkageTest(unittest.TestCase):
         empty.mkdir()
         manifest = self.root / "inputs.tsv"
         manifest.write_text(f"new\tlib:api:2\t{library}\nproject\t:app\t{empty}\n")
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(self.root / "risks.tsv")], capture_output=True, text=True)
+        result = self.run_checker(manifest)
         self.assertEqual(2, result.returncode)
         self.assertIn("Missing compiled project consumers", result.stderr)
 

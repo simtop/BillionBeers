@@ -540,7 +540,7 @@ jobs:
               gradle/ gradle.properties gradlew app/dependencies/releaseRuntimeClasspath.txt \
               settings.gradle.kts build.gradle.kts 'build-logic/**' '**/build.gradle.kts' \
               .github/workflows/ci.yml .github/actions/setup-jdk/ \
-              '.github/scripts/*dependency*' '.github/scripts/CheckDependencyLinkage.java' Makefile; then
+              '.github/scripts/*dependency*' '.github/scripts/dependency-linkage/**' Makefile; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No dependency inputs changed; API compatibility check is not applicable."
             exit 0
