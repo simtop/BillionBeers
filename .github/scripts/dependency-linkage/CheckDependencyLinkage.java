@@ -8,7 +8,6 @@ import javassist.*;
 import javassist.bytecode.*;
 
 /** Checks symbolic references, without loading or executing application classes.
- * Javassist is supplied by the checksum-pinned japicmp distribution, not a new download.
  */
 public class CheckDependencyLinkage {
     record Input(String side, String label, Path path) {}
@@ -73,7 +72,7 @@ public class CheckDependencyLinkage {
                 var entries = zip.entries();
                 while (entries.hasMoreElements()) {
                     var entry = entries.nextElement();
-                    // Android consumes the base classes, not JVM multi-release alternatives.
+                    // Use base classes only. Version-specific multi-release entries are out of scope.
                     if (!entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/")
                             || entry.getName().equals("module-info.class")) continue;
                     try (var input = new DataInputStream(zip.getInputStream(entry))) {
@@ -426,16 +425,5 @@ public class CheckDependencyLinkage {
         configureClasspaths(manifest.inputs());
         var projectCounts = scanConsumers(manifest.inputs());
         return writeReports(report, projectCounts);
-    }
-
-    public static void main(String[] args) {
-        try {
-            if (args.length != 2) throw new IllegalArgumentException("Expected inputs.tsv and report.tsv");
-            System.exit(new CheckDependencyLinkage().run(Manifest.read(Path.of(args[0])), Path.of(args[1])));
-        } catch (Exception error) {
-            System.err.println("Linkage analysis could not complete: " + error);
-            error.printStackTrace();
-            System.exit(2);
-        }
     }
 }

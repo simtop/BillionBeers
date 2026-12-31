@@ -162,7 +162,7 @@ def check_context(args: argparse.Namespace) -> int:
         print(f"Full API diff: {reports / f'{stem}.md'}")
     result = subprocess.run([
         "java", "-Xmx2g", "--class-path", str(args.japicmp),
-        str(Path(__file__).with_name("CheckDependencyLinkage.java")),
+        str(Path(__file__).with_name("dependency-linkage") / "Run.java"),
         str(manifest), str(reports / "linkage-risks.tsv"),
     ], check=False)
     if report_errors:

@@ -20,6 +20,22 @@ The checker also compares references introduced by an updated dependency with th
 old bytecode. A newly introduced unresolved reference blocks CI even when its target library did
 not change, such as an update that requires a method absent from a pinned transitive dependency.
 
+## Source delivery
+
+BillionBeers includes the [JVM Linkage Radar engine](../.github/scripts/dependency-linkage/CheckDependencyLinkage.java)
+from revision `a62269c09e417469c8daf958ff5126309f7dfa81` under the same [MIT license](../LICENSE).
+This is the comparison code originally extracted from BillionBeers. The
+[local launcher](../.github/scripts/dependency-linkage/Run.java) uses JDK 23 source-file
+launching and Javassist from the existing checksum-pinned Japicmp archive. A public
+checkout needs no other repository, package credentials or additional JAR.
+
+The Android collector, AAR extraction, per-context manifests and Japicmp reports stay
+in this repository. To upgrade the engine, review the source diff and update the
+revision here and the source checksum in `test-check-dependency-api.py` together.
+Run `make dependency-api-test` and replay historical app and split manifests with both
+versions. Compare exit status and both TSV reports, including a used removal and an
+incomplete hierarchy. Keep a separate output directory per version and context.
+
 ## JVM input contract
 
 Run one comparison per runtime context. The Android adapter in `.github/scripts/check-dependency-api.py`
@@ -28,7 +44,7 @@ reads the resolved artifact and consumer exports, extracts AAR bytecode and writ
 pinned Japicmp archive. To replay a comparison from the same working directory, use
 
 ```sh
-java --class-path "$JAPICMP" .github/scripts/CheckDependencyLinkage.java \
+java --class-path "$JAPICMP" .github/scripts/dependency-linkage/Run.java \
   "$CONTEXT/reports/linkage-inputs.tsv" "$CONTEXT/reports/linkage-risks.tsv"
 ```
 

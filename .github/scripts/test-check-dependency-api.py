@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import tempfile
@@ -20,6 +21,14 @@ SPEC.loader.exec_module(MODULE)
 
 
 class DependencyApiTest(unittest.TestCase):
+    def test_radar_engine_matches_reviewed_source(self) -> None:
+        # JVM Linkage Radar a62269c0. Normalize checkout line endings before hashing.
+        engine = SCRIPT.parent / "dependency-linkage" / "CheckDependencyLinkage.java"
+        self.assertEqual(
+            "cd1450d5a1fa01bfd8bc714da6f39718263072f18afb310ac7339a48bdb582f9",
+            hashlib.sha256(engine.read_text(encoding="utf-8").encode("utf-8")).hexdigest(),
+        )
+
     def test_api_report_ignores_hidden_platform_types_but_keeps_all_api_diffs(self) -> None:
         options = MODULE.japicmp_options()
         self.assertIn("--ignore-missing-classes", options)
@@ -156,7 +165,7 @@ class DependencyApiTest(unittest.TestCase):
                 ) as run,
             ):
                 self.assertEqual(1, MODULE.check(args))
-                self.assertTrue(any("CheckDependencyLinkage.java" in part for part in run.call_args.args[0]))
+                self.assertIn(str(SCRIPT.parent / "dependency-linkage" / "Run.java"), run.call_args.args[0])
                 report_command = run.call_args_list[0].args[0]
                 self.assertNotIn("--error-on-binary-incompatibility", report_command)
                 self.assertIn("protected", report_command)
