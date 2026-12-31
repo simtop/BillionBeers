@@ -12,6 +12,32 @@ import javassist.bytecode.*;
  */
 public class CheckDependencyLinkage {
     record Input(String side, String label, Path path) {}
+
+    /** One ordered runtime context. Relative paths use the invoking process's working directory. */
+    record Manifest(List<Input> inputs) {
+        static final Set<String> SIDES = Set.of("old", "new", "changed", "project", "consumer", "platform");
+
+        static Manifest read(Path manifest) throws IOException {
+            var inputs = new ArrayList<Input>();
+            int line = 0;
+            for (String row : Files.readAllLines(manifest)) {
+                String where = manifest + ":" + (++line) + ": ";
+                String[] parts = row.split("\t", -1);
+                if (parts.length != 3 || parts[1].isBlank() || parts[2].isBlank())
+                    throw new IOException(where + "expected role, origin and path separated by tabs");
+                if (!SIDES.contains(parts[0]))
+                    throw new IOException(where + "unknown linkage role: " + parts[0]);
+                Path path = Path.of(parts[2]);
+                if (!Files.isReadable(path) || !(Files.isDirectory(path) || Files.isRegularFile(path)))
+                    throw new IOException(where + "missing or unreadable linkage input: " + path);
+                inputs.add(new Input(parts[0], parts[1], path));
+            }
+            if (inputs.stream().noneMatch(input -> input.side().equals("project")))
+                throw new IOException(manifest + ": missing project input");
+            return new Manifest(List.copyOf(inputs));
+        }
+    }
+
     record Reference(String owner, String name, String descriptor, boolean field, Boolean isStatic) {}
     record BytecodeReferences(Set<Reference> members, Set<String> instantiations) {}
     record Member(CtClass owner, int flags) {}
@@ -21,7 +47,6 @@ public class CheckDependencyLinkage {
     final Set<String> changed = new HashSet<>();
     final Set<String> externalClasses = new HashSet<>();
     final Map<String, Boolean> affected = new HashMap<>();
-    final Map<String, String> externalOrigins = new HashMap<>();
     final Map<String, BytecodeReferences> oldReferences = new HashMap<>();
     final Map<String, Set<String>> oldTypes = new HashMap<>();
     final Set<String> visited = new HashSet<>();
@@ -227,7 +252,7 @@ public class CheckDependencyLinkage {
 
     void scan(String origin, ClassFile file) throws Exception {
         if (!visited.add(file.getName())) return;
-        String caller = externalOrigins.getOrDefault(file.getName(), origin) + "!" + file.getName();
+        String caller = origin + "!" + file.getName();
         boolean changedConsumer = changed.contains(file.getName());
         BytecodeReferences usage = bytecodeReferences(file);
         if (changedConsumer) {
@@ -313,15 +338,7 @@ public class CheckDependencyLinkage {
             && (!Modifier.isPublic(requiredFlags) || Modifier.isPublic(member.flags()));
     }
 
-    int run(Path manifest, Path report) throws Exception {
-        var inputs = new ArrayList<Input>();
-        for (String row : Files.readAllLines(manifest)) {
-            String[] parts = row.split("\t", -1);
-            if (parts.length != 3) throw new IOException("Invalid linkage input: " + row);
-            Path path = Path.of(parts[2]);
-            if (!Files.exists(path)) throw new IOException("Missing linkage input: " + path);
-            inputs.add(new Input(parts[0], parts[1], path));
-        }
+    void configureClasspaths(List<Input> inputs) throws Exception {
         // Old/new external artifacts must precede the candidate's scoped dependency copies.
         for (Input input : inputs) {
             if (input.side().equals("old")) {
@@ -330,10 +347,7 @@ public class CheckDependencyLinkage {
             }
             if (input.side().equals("new")) {
                 newPool.appendClassPath(input.path().toString());
-                classes(input.path(), file -> {
-                    externalClasses.add(file.getName());
-                    externalOrigins.put(file.getName(), input.label());
-                });
+                classes(input.path(), file -> externalClasses.add(file.getName()));
             }
             if (input.side().equals("changed")) classes(input.path(), file -> changed.add(file.getName()));
         }
@@ -365,6 +379,9 @@ public class CheckDependencyLinkage {
         // must not accidentally satisfy a symbol missing from the app's runtime.
         oldPool.appendClassPath(new LoaderClassPath(ClassLoader.getPlatformClassLoader()));
         newPool.appendClassPath(new LoaderClassPath(ClassLoader.getPlatformClassLoader()));
+    }
+
+    Map<String, Integer> scanConsumers(List<Input> inputs) throws Exception {
         // Scan selected dependency versions first. Scoped feature inputs can contain a
         // different version of the same library; those copies must not win by path order.
         for (Input input : inputs) if (input.side().equals("new"))
@@ -383,6 +400,10 @@ public class CheckDependencyLinkage {
             });
         if (projectCounts.isEmpty() || projectCounts.containsValue(0))
             throw new IOException("Missing compiled project consumers: " + projectCounts);
+        return projectCounts;
+    }
+
+    int writeReports(Path report, Map<String, Integer> projectCounts) throws IOException {
         var output = new ArrayList<String>();
         output.add("consumer\tsymbol\trisk");
         output.addAll(findings);
@@ -401,10 +422,16 @@ public class CheckDependencyLinkage {
         return incomplete.isEmpty() ? (findings.isEmpty() ? 0 : 1) : 2;
     }
 
+    int run(Manifest manifest, Path report) throws Exception {
+        configureClasspaths(manifest.inputs());
+        var projectCounts = scanConsumers(manifest.inputs());
+        return writeReports(report, projectCounts);
+    }
+
     public static void main(String[] args) {
         try {
             if (args.length != 2) throw new IllegalArgumentException("Expected inputs.tsv and report.tsv");
-            System.exit(new CheckDependencyLinkage().run(Path.of(args[0]), Path.of(args[1])));
+            System.exit(new CheckDependencyLinkage().run(Manifest.read(Path.of(args[0])), Path.of(args[1])));
         } catch (Exception error) {
             System.err.println("Linkage analysis could not complete: " + error);
             error.printStackTrace();
