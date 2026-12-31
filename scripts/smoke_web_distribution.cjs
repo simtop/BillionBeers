@@ -222,6 +222,10 @@ async function clickControl(devtools, label) {
     const target = bounds[0];
     return target ? { x: target.left + target.width / 2, y: target.top + target.height / 2 } : null;
   })()`);
+  await clickPoint(devtools, point);
+}
+
+async function clickPoint(devtools, point) {
   for (const type of ['mousePressed', 'mouseReleased']) {
     await devtools.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
   }
@@ -363,6 +367,40 @@ async function verifyBrowseHistory(devtools) {
   return steps;
 }
 
+// The outgoing editor and incoming preset share a name during navigation. Wait for the
+// actual button to settle before sending a single click to the Compose canvas.
+async function applySavedFilter(devtools) {
+  const deadline = Date.now() + 15000;
+  let previous;
+  let stableSince;
+  while (Date.now() < deadline) {
+    const point = await evaluate(devtools, `(() => {
+      if (location.hash !== '#saved-filters' || history.state !== null) return null;
+      const nodes = ${accessibilityNodesExpression()};
+      if (nodes.some(n => n.getAttribute('role') === 'textbox')) return null;
+      const buttons = nodes.filter(n => n.getAttribute('role') === 'button' &&
+        n.textContent.trim() === 'Smoke saved filter');
+      if (buttons.length !== 1) return null;
+      const b = buttons[0].getBoundingClientRect();
+      if (!b.width || !b.height || b.left < 0 || b.top < 0 ||
+          b.right > innerWidth || b.bottom > innerHeight) return null;
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    })()`);
+    if (!point || point.x !== previous?.x || point.y !== previous?.y) {
+      stableSince = Date.now();
+    } else if (Date.now() - stableSince >= 200) {
+      await clickPoint(devtools, point);
+      // The list and the results have the same hash. Only applying a preset pushes a token.
+      await waitFor(devtools, `location.hash === '#saved-filters' &&
+        typeof history.state === 'string' && history.state.length > 0`);
+      return;
+    }
+    previous = point;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('Saved-filter preset button did not settle on the list');
+}
+
 async function verifySavedFilterHistory(devtools) {
   const steps = [];
   const record = async (name, hash, text) => {
@@ -386,8 +424,7 @@ async function verifySavedFilterHistory(devtools) {
   await new Promise(resolve => setTimeout(resolve, 300));
   await clickControl(devtools, 'Saved filters');
   await record('preset list', '#saved-filters', 'Smoke saved filter');
-  await new Promise(resolve => setTimeout(resolve, 300));
-  await clickControl(devtools, 'Smoke saved filter');
+  await applySavedFilter(devtools);
   await record('applied results', '#saved-filters', 'Web Smoke Lager');
   await waitFor(devtools, `!${accessibilityNodesExpression()}.some(n => n.textContent.trim() === 'Rename')`);
   await new Promise(resolve => setTimeout(resolve, 300));
@@ -418,8 +455,7 @@ async function verifySavedFilterHistory(devtools) {
   await record('detail survives reload of prior result entry', '#beer/web-smoke-1', 'Production smoke fixture.');
   await evaluate(devtools, 'history.back()');
   await record('old result token falls back to list', '#saved-filters', 'Smoke saved filter');
-  await new Promise(resolve => setTimeout(resolve, 300));
-  await clickControl(devtools, 'Smoke saved filter');
+  await applySavedFilter(devtools);
   await record('reapply after reload', '#saved-filters', 'Web Smoke Lager');
   await evaluate(devtools, 'history.back()');
   await record('back after reapply', '#saved-filters', 'Smoke saved filter');
