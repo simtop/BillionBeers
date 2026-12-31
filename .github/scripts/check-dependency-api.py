@@ -63,10 +63,12 @@ def extract_class_jar(path: Path, destination: Path) -> Path | None:
 
 
 def read_artifacts(manifest: Path, output_dir: Path) -> dict[tuple[str, str, str, str], Path]:
-    result: dict[tuple[str, str, str], Path] = {}
+    result: dict[tuple[str, str, str, str], Path] = {}
     with manifest.open() as stream:
         for number, raw in enumerate(stream, start=1):
             side, coordinate, raw_path = raw.rstrip("\n").split("\t")
+            if side not in {"old", "new"}:
+                raise ValueError(f"{manifest}:{number}: expected old or new artifact, found {side!r}")
             group, artifact, version = coordinate.split(":")
             source = Path(raw_path)
             if not source.is_file():
@@ -93,7 +95,8 @@ def read_consumers(path: Path) -> list[tuple[str, str, Path]]:
     for raw in path.read_text().splitlines():
         side, label, value = raw.split("\t")
         source = Path(value)
-        if side not in {"consumer", "project", "platform"} or not source.exists():
+        if (side not in {"consumer", "project", "platform"} or not label.strip()
+                or not value.strip() or not source.exists()):
             raise ValueError(f"Invalid or missing consumer input: {raw}")
         rows.append((side, label, source))
     if not any(side == "project" for side, _, _ in rows):
@@ -101,6 +104,22 @@ def read_consumers(path: Path) -> list[tuple[str, str, Path]]:
     if not any(side == "platform" for side, _, _ in rows):
         raise ValueError("Android platform classpath is missing")
     return list(dict.fromkeys(rows))
+
+
+def linkage_inputs(
+    artifacts: dict[tuple[str, str, str, str], Path],
+    bumps: list[tuple[tuple[str, str], str | None, str | None]],
+    consumers: list[tuple[str, str, Path]],
+) -> list[tuple[str, str, Path]]:
+    """Project one resolved Android context onto the ordered JVM manifest."""
+    inputs = []
+    changed_keys = {key for key, _, _ in bumps}
+    for (side, group, artifact, version), path in sorted(artifacts.items()):
+        inputs.append((side, f"{group}:{artifact}:{version}", path))
+        if (group, artifact) in changed_keys:
+            inputs.append(("changed", f"{group}:{artifact}:{version}", path))
+    inputs.extend(consumers)
+    return inputs
 
 
 def check_context(args: argparse.Namespace) -> int:
@@ -111,13 +130,7 @@ def check_context(args: argparse.Namespace) -> int:
     consumers = read_consumers(args.artifacts / "consumers.tsv")
     reports = args.artifacts / "reports"
     reports.mkdir(exist_ok=True)
-    inputs = []
-    changed_keys = {key for key, _, _ in bumps}
-    for (side, group, artifact, version), path in sorted(artifacts.items()):
-        inputs.append((side, f"{group}:{artifact}:{version}", path))
-        if (group, artifact) in changed_keys:
-            inputs.append(("changed", f"{group}:{artifact}:{version}", path))
-    inputs.extend(consumers)
+    inputs = linkage_inputs(artifacts, bumps, consumers)
     manifest = reports / "linkage-inputs.tsv"
     manifest.write_text("".join(f"{side}\t{label}\t{path}\n" for side, label, path in inputs))
     classpaths = {}

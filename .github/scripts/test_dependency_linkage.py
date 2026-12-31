@@ -63,16 +63,62 @@ class LinkageTest(unittest.TestCase):
                 ("changed", "lib:api:1", old_jar), ("changed", "lib:api:2", new_jar),
                 ("project", ":app/generated-and-project-classes", consumer_jar),
                 ("consumer", "lib:api:2", new_jar)] + extra
-        manifest = self.root / "inputs.tsv"
-        manifest.write_text("".join(f"{kind}\t{label}\t{path}\n" for kind, label, path in rows))
+        result = self.check_inputs(rows)
         report = self.root / "risks.tsv"
-        result = subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
-                                 "CheckDependencyLinkage", str(manifest), str(report)],
-                                capture_output=True, text=True)
         return result, report.read_text() if report.exists() else result.stderr
 
+    def check_inputs(self, rows):
+        manifest = self.root / "input files" / "inputs.tsv"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_text("".join(f"{kind}\t{label}\t{path}\n" for kind, label, path in rows))
+        return subprocess.run(["java", "-cp", os.pathsep.join([self.compiled.name, str(JAPICMP)]),
+                               "CheckDependencyLinkage", str(manifest), "risks.tsv"],
+                              cwd=self.root, capture_output=True, text=True)
+
+    def test_malformed_row_cannot_pass_with_valid_project(self):
+        project = self.compile("project", {"Client.java": "class Client {}"})
+        for row in [("change", "api", project), ("new", " ", project),
+                    ("old", "api", ""), ("platform", "sdk", "missing.jar"),
+                    ("consumer", "bad\tlabel", project)]:
+            with self.subTest(row=row):
+                result = self.check_inputs([("project", "app", project), row])
+                self.assertEqual(2, result.returncode, result.stdout)
+                self.assertIn("inputs.tsv:2:", result.stderr)
+
+    def test_first_candidate_supplies_bytecode_and_origin(self):
+        old = self.compile("old api", {"lib/Api.java": "package lib; public class Api { public void call() {} }"})
+        new = self.compile("new api", {"lib/Api.java": "package lib; public class Api {}"})
+        used = self.compile("uses", {"Adapter.java": "class Adapter { void use() { new lib.Api().call(); } }"}, [old])
+        unused = self.compile("unused", {"Adapter.java": "class Adapter {}"})
+        self.compile("project", {"Client.java": "class Client {}"})
+        common = [("project", "app", "project/classes"), ("old", "api:1", old.name),
+                  ("new", "api:2", new.name), ("changed", "api:1", old.name)]
+        copies = [("new", "first", used), ("new", "second", unused)]
+        result = self.check_inputs(common + copies)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("first!Adapter", result.stdout)
+        self.assertNotIn("second!Adapter", result.stdout)
+        result = self.check_inputs(common + copies[::-1])
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_platform_supplies_inherited_member_on_both_sides(self):
+        sdk = self.compile("sdk", {"sdk/Base.java": "package sdk; public class Base { public void call() {} }"})
+        old = self.compile("before", {"Api.java": "class Api extends sdk.Base { public void call() {} }"}, [sdk])
+        new = self.compile("after", {"Api.java": "class Api extends sdk.Base {}"}, [sdk])
+        project = self.compile("app", {"Client.java": "class Client { void use(Api a) { a.call(); } }"}, [old, sdk])
+        rows = [("platform", "sdk", sdk), ("old", "before", old), ("new", "after", new),
+                ("changed", "before", old), ("project", "app", project)]
+        result = self.check_inputs(rows)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("app!Client", (self.root / "referenced-apis.tsv").read_text())
+        result = self.check_inputs(rows[1:])
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn("INCOMPLETE", result.stdout)
+
     def test_used_removed_method_blocks_with_consumer(self):
-        result, report = self.fixture("public class Api { public void used() {} }", "public class Api {}",
+        result, report = self.fixture(
+            "public class Api { public void used() {} public void used(int x) {} }",
+            "public class Api { public void used(int x) {} }",
             {"app/Client.java": "package app; public class Client { void call() { new lib.Api().used(); } }"})
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("app.Client", report)

@@ -92,6 +92,34 @@ class DependencyApiTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "consumer"):
                 MODULE.read_consumers(manifest)
 
+    def test_manifest_keeps_both_changed_sides_and_collector_order(self) -> None:
+        artifacts = {
+            ("old", "g", "removed", "1"): Path("removed.jar"),
+            ("new", "g", "stable", "1"): Path("stable.jar"),
+            ("old", "g", "stable", "1"): Path("stable.jar"),
+            ("new", "g", "added", "2"): Path("added.jar"),
+        }
+        bumps = MODULE.changed_modules({("g", "removed"): "1"}, {("g", "added"): "2"})
+        consumers = [("project", ":split", Path("compiled classes")),
+                     ("platform", "android", Path("z.jar")), ("platform", "android", Path("a.jar"))]
+        self.assertEqual(MODULE.linkage_inputs(artifacts, bumps, consumers), [
+            ("new", "g:added:2", Path("added.jar")), ("changed", "g:added:2", Path("added.jar")),
+            ("new", "g:stable:1", Path("stable.jar")),
+            ("old", "g:removed:1", Path("removed.jar")), ("changed", "g:removed:1", Path("removed.jar")),
+            ("old", "g:stable:1", Path("stable.jar")), *consumers,
+        ])
+
+    def test_adapter_rejects_misclassified_artifacts_and_blank_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "inputs.tsv"
+            manifest.write_text(f"project\tg:a:1\t{root / 'missing.jar'}\n")
+            with self.assertRaisesRegex(ValueError, "expected old or new"):
+                MODULE.read_artifacts(manifest, root)
+            manifest.write_text(f"project\t:app\t\nplatform\tandroid\t{root}\n")
+            with self.assertRaisesRegex(ValueError, "Invalid or missing consumer"):
+                MODULE.read_consumers(manifest)
+
     def test_consumer_linkage_result_controls_the_gate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

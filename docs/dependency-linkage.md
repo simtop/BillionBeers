@@ -7,8 +7,9 @@ The base app and each feature retain separate before and after runtime classpath
 versions can differ, so the checker evaluates every context instead of combining conflicting versions.
 
 Japicmp compares the complete before and after library APIs. Its report includes internal and
-experimental APIs. The comparison has no library-specific exclusions and receives Android's boot
-classpath, so unresolved Android framework classes do not require a global ignore flag.
+experimental APIs. The diagnostic Japicmp run receives Android's boot classpath and ignores missing classes
+because public SDK stubs omit some framework types. The bytecode gate independently checks
+resolution and reports incomplete comparisons.
 
 `CheckDependencyLinkage.java` reads the candidate consumers' bytecode without executing it. For
 references into a changed library or its subclasses, the checker compares resolution against the
@@ -18,6 +19,51 @@ An internal API reference receives the same check as a stable API reference.
 The checker also compares references introduced by an updated dependency with that dependency's
 old bytecode. A newly introduced unresolved reference blocks CI even when its target library did
 not change, such as an update that requires a method absent from a pinned transitive dependency.
+
+## JVM input contract
+
+Run one comparison per runtime context. The Android adapter in `.github/scripts/check-dependency-api.py`
+reads the resolved artifact and consumer exports, extracts AAR bytecode and writes
+`linkage-inputs.tsv`. The Java checker needs only that manifest, the listed files and the
+pinned Japicmp archive. To replay a comparison from the same working directory, use
+
+```sh
+java --class-path "$JAPICMP" .github/scripts/CheckDependencyLinkage.java \
+  "$CONTEXT/reports/linkage-inputs.tsv" "$CONTEXT/reports/linkage-risks.tsv"
+```
+
+Set `CONTEXT` to one exported module directory. Keep a separate report directory per
+context because the checker writes `referenced-apis.tsv` beside the risk report.
+
+Each UTF-8 line has three nonblank fields separated by literal tabs, without a header,
+quoting or escaping. Paths identify existing JARs or compiled class directories. Spaces
+are preserved. Relative paths resolve from the working directory of the command, even
+when the manifest is in a subdirectory. Archived paths alone cannot reproduce a build.
+
+| Role | Origin label | Purpose |
+|---|---|---|
+| `old` | Base dependency coordinate | Resolve references before the update |
+| `new` | Candidate dependency coordinate | Resolve after the update and scan candidate bytecode |
+| `changed` | Corresponding dependency coordinate | Mark classes affected by a change without adding a classpath entry |
+| `platform` | Platform name | Supply shared platform classes to both sides |
+| `project` | Project or module name | Scan candidate project outputs and count coverage per label |
+| `consumer` | Scope or module name | Supply additional compiled consumers, excluding copies of external classes |
+
+The producer marks both available versions of each changed dependency. Additions and
+removals have only one side. The checker trusts these markers. Android requires platform
+inputs. Standalone JVM fixtures can rely on the JDK platform loader alone.
+
+Each side searches its external entries in manifest order, then platform entries, then
+project and consumer entries in their combined order, then the JDK platform loader.
+The Android adapter sorts external artifacts by side and coordinate and keeps the
+collector order for local and platform inputs. A scoped copy cannot replace an external
+class missing from one side. Scanning visits candidate dependencies first, followed by
+project outputs and additional consumers. The first scanned definition of a binary name
+supplies both the bytecode and the origin in `origin!class` diagnostics.
+
+At least one project label is required and each must contribute compiled classes across
+its rows. Unknown roles, malformed rows and missing files fail with status 2. A missing
+comparison hierarchy also takes precedence over any reported regressions.
 
 ## Findings and reports
 
