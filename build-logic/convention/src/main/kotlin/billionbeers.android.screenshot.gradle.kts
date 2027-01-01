@@ -262,23 +262,23 @@ tasks.matching {
 
 // Isolate unit and Paparazzi runs. A combined invocation runs both categories in one Test task,
 // so leave the filter open when both task families were requested.
+// The root testModule dispatcher selects its child via -PtestModule. A request
+// for another module must not open the filter here in a mixed invocation.
 val requestedTasks = project.gradle.startParameter.taskRequests.flatMap { it.args }
-val screenshotTaskSelectors = requestedTasks.filter { it.contains("Paparazzi", ignoreCase = true) }
-val unitTaskSelectors = requestedTasks.filter {
-    it.substringAfterLast(':').contains("UnitTest", ignoreCase = true) ||
-        it.substringAfterLast(':') == "test"
-}
+val selectedModule = providers.gradleProperty("testModule").orNull?.removePrefix(":")
+val runsSelectedUnit = requestedTasks.any { it == "testModule" || it == ":testModule" } &&
+    selectedModule == project.path.removePrefix(":")
 
-fun selectorTargetsProject(selector: String): Boolean {
-    if (!selector.startsWith(":")) return true
-    val targetProjectPath = selector.substringBeforeLast(':')
-    return targetProjectPath == project.path
-}
+fun selectorTargetsProject(selector: String): Boolean =
+    ':' !in selector || selector.substringBeforeLast(':').removePrefix(":") == project.path.removePrefix(":")
 
-val runsPaparazziOnly = screenshotTaskSelectors.any(::selectorTargetsProject) &&
-    unitTaskSelectors.none(::selectorTargetsProject)
-val runsUnitOnly = unitTaskSelectors.any(::selectorTargetsProject) &&
-    screenshotTaskSelectors.none(::selectorTargetsProject)
+val projectTasks = requestedTasks.filter(::selectorTargetsProject).map { it.substringAfterLast(':') }
+val requestsPaparazzi = projectTasks.any { it.contains("Paparazzi", ignoreCase = true) }
+val requestsUnit = runsSelectedUnit || projectTasks.any {
+    it.contains("UnitTest", ignoreCase = true) || it == "test"
+}
+val runsPaparazziOnly = requestsPaparazzi && !requestsUnit
+val runsUnitOnly = requestsUnit && !requestsPaparazzi
 
 tasks.withType<Test>().configureEach {
     // A `--tests` filter that matches nothing must fail, or a typo'd filter reads as a green run -
