@@ -298,9 +298,9 @@ surviving mutation fails the command and points to a change the tests did not ca
 | Tech | Version |
 | :--- | :--- |
 | **Kotlin** | 2.5.0 |
-| **Gradle** | 9.9.2 |
+| **Gradle** | 9.9.4 |
 | **Compose BOM** | 2026.11.01 |
-| **Metro DI** | 1.6.0 |
+| **Metro DI** | 1.6.1 |
 | **Room DB** | 2.8.5 |
 <!-- END_VERSIONS -->
 
