@@ -51,7 +51,7 @@ EMULATOR_RUN = $(EMULATOR_SCRIPT_ENV) bash scripts/emulator.sh
 MODULE_TRIMMED := $(strip $(MODULE))
 MODULE_PREFIX = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED):,)
 UNUSED_DEPS_MODULE = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED),:app)
-SCREENSHOT_SCOPED = $(if $(MODULE_TRIMMED),--scoped,)
+SCREENSHOT_SCOPED = $(if $(MODULE_TRIMMED),--module $(MODULE_TRIMMED),)
 UI_TEST_MODULE = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED),:app)
 UI_TEST_CLASS ?=
 UI_TEST_CHECK_SCREEN_ROTATION ?= false
@@ -491,6 +491,7 @@ screenshot-inventory-record: screenshot-verify-run ## Update the reviewed previe
 screenshot-verify-run:
 	rm -rf "$(SCREENSHOT_INVENTORY_DIR)"
 	mkdir -p "$(SCREENSHOT_INVENTORY_DIR)"
+	touch "$(SCREENSHOT_INVENTORY_DIR)/.started"
 	$(GRADLE_RUNNER) $(MODULE_PREFIX)verifyPaparazziDebug -Pbillionbeers.screenshot.inventory="$(abspath $(SCREENSHOT_INVENTORY_DIR))/" --rerun-tasks --continue
 
 screenshot-clean: ## Clean and re-record golden images.
