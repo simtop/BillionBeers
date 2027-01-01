@@ -281,6 +281,15 @@ val runsPaparazziOnly = requestsPaparazzi && !requestsUnit
 val runsUnitOnly = requestsUnit && !requestsPaparazzi
 
 tasks.withType<Test>().configureEach {
+    // Incremental verification can reuse compilation and resources. Both a cached
+    // and an up-to-date Test verdict would leave no fresh execution evidence.
+    if (name == "testDebugUnitTest" && runsPaparazziOnly && "verifyPaparazziDebug" in projectTasks &&
+        inventoryPathProvider.isPresent && providers.gradleProperty("billionbeers.screenshot.incremental").orNull == "true"
+    ) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Always execute local screenshot verification") { true }
+    }
+
     // A `--tests` filter that matches nothing must fail, or a typo'd filter reads as a green run -
     // the bug that forced a mutation-probe to prove a test had executed at all. Restoring it
     // unconditionally is not an option: with the excludeTestsMatching below and no `--tests`, a
