@@ -106,6 +106,14 @@ public class CheckDependencyLinkage {
             missing.add(owner);
             return null;
         }
+        // Arrays have no class file. Their public clone method is provided by the JVM.
+        if (type.isArray()) {
+            if (ref.field()) return null;
+            if (ref.name().equals("clone") && ref.descriptor().equals("()Ljava/lang/Object;"))
+                return new Member(type, Modifier.PUBLIC);
+            return member(pool, "java.lang.Object", ref, seen, missing);
+        }
+        if (type.isPrimitive()) return null;
         ClassFile file = type.getClassFile2();
         if (ref.field()) {
             for (FieldInfo field : file.getFields()) {

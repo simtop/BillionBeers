@@ -51,6 +51,7 @@ EMULATOR_RUN = $(EMULATOR_SCRIPT_ENV) bash scripts/emulator.sh
 MODULE_TRIMMED := $(strip $(MODULE))
 MODULE_PREFIX = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED):,)
 UNUSED_DEPS_MODULE = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED),:app)
+SCREENSHOT_VERIFY_FLAGS = --rerun-tasks --continue
 SCREENSHOT_SCOPED = $(if $(MODULE_TRIMMED),--module $(MODULE_TRIMMED),)
 UI_TEST_MODULE = $(if $(MODULE_TRIMMED),$(MODULE_TRIMMED),:app)
 UI_TEST_CLASS ?=
@@ -82,7 +83,7 @@ DESIGN_REVIEW_OUTPUT ?= design/reviews/$(DESIGN_REVIEW_SCREEN)/$(shell date -u +
 DESIGN_REVIEW_RUN ?= verify
 .PHONY: detekt-baseline help setup setup-ai-tools update-android-skills build bundle-release prepare-release-version release-smoke install desktop-test desktop-run desktop-live desktop-package desktop-package-test desktop-package-smoke desktop-package-verify ios-simulator-evidence web-run web-image-proxy-test web-static-test web-verify ios-compile ios-framework ios-test ios-host-build ios-host-run ios-simulator-open ios-simulator-list ios-simulator-stop clean deep-clean test test-tier-inventory konsist check-data-layer-boundary architecture-policy compose-metrics ui-test ui-test-local ui-test-managed ui-test-managed-newest ui-test-managed-tablet ui-test-managed-ci ui-test-managed-all emulator-create emulator-recreate emulator-start emulator-stop emulator-status emulator-delete screenshot-record screenshot-verify screenshot-clean lint android-lint format check docs-check check-duplicates check-unused-deps dependency-guard dependency-guard-baseline check-gradle-compatibility-flags verification-metadata verification-metadata-reference verification-metadata-candidate health module-graph metro-graph architecture-report repo-doctor benchmark-micro benchmark-macro benchmark-check generate-baseline gradle-benchmark build-budget build-budget-check jacoco-report coverage-check update-docs install-profiler install-diffuse new-feature-module new-dev-app release-preflight play-listing-check play-listing-capture play-listing-reset store-frames
 
-.PHONY: compose-preview screenshot-verify-run screenshot-inventory-record
+.PHONY: compose-preview screenshot-verify-fast screenshot-verify-run screenshot-inventory-record
 
 define IOS_SIMULATOR_RESOLVE
 	if [ -n "$${IOS_DEVICE_UDID:-}" ]; then device="$$IOS_DEVICE_UDID"; else \
@@ -482,6 +483,9 @@ design-review-test: ## Test UI review evidence validation and offline report gen
 screenshot-record: ## Record golden images for Paparazzi.
 	$(GRADLE_RUNNER) $(MODULE_PREFIX)recordPaparazziDebug
 
+screenshot-verify-fast: ## Verify locally with incremental prerequisites and fresh screenshot tests.
+	@$(MAKE) --no-print-directory screenshot-verify SCREENSHOT_VERIFY_FLAGS="-Pbillionbeers.screenshot.incremental=true --continue"
+
 screenshot-verify: screenshot-verify-run ## Verify screenshots and check the executed preview inventory against its reviewed baseline.
 	python3 .github/scripts/check-screenshot-inventory.py "$(SCREENSHOT_INVENTORY_DIR)" config/screenshot-inventory.tsv $(SCREENSHOT_SCOPED)
 
@@ -492,7 +496,7 @@ screenshot-verify-run:
 	rm -rf "$(SCREENSHOT_INVENTORY_DIR)"
 	mkdir -p "$(SCREENSHOT_INVENTORY_DIR)"
 	touch "$(SCREENSHOT_INVENTORY_DIR)/.started"
-	$(GRADLE_RUNNER) $(MODULE_PREFIX)verifyPaparazziDebug -Pbillionbeers.screenshot.inventory="$(abspath $(SCREENSHOT_INVENTORY_DIR))/" --rerun-tasks --continue
+	$(GRADLE_RUNNER) $(MODULE_PREFIX)verifyPaparazziDebug -Pbillionbeers.screenshot.inventory="$(abspath $(SCREENSHOT_INVENTORY_DIR))/" $(SCREENSHOT_VERIFY_FLAGS)
 
 screenshot-clean: ## Clean and re-record golden images.
 	$(GRADLE_RUNNER) clean $(MODULE_PREFIX)recordPaparazziDebug

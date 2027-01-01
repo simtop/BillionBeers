@@ -22,10 +22,11 @@ SPEC.loader.exec_module(MODULE)
 
 class DependencyApiTest(unittest.TestCase):
     def test_radar_engine_matches_reviewed_source(self) -> None:
-        # JVM Linkage Radar a62269c0. Normalize checkout line endings before hashing.
+        # JVM Linkage Radar a62269c0 with the local array-clone resolution fix.
+        # Normalize checkout line endings before hashing.
         engine = SCRIPT.parent / "dependency-linkage" / "CheckDependencyLinkage.java"
         self.assertEqual(
-            "cd1450d5a1fa01bfd8bc714da6f39718263072f18afb310ac7339a48bdb582f9",
+            "5f2968c3ed06175c05df527351c3eb531f704e4cdcd666b74ba24d8d346a5ea2",
             hashlib.sha256(engine.read_text(encoding="utf-8").encode("utf-8")).hexdigest(),
         )
 
