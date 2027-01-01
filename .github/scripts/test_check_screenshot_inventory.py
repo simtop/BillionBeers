@@ -75,6 +75,21 @@ class ScreenshotInventoryTest(unittest.TestCase):
             text=True,
         )
 
+    def test_only_local_shortcut_allows_incremental_prerequisites(self):
+        for target in ("screenshot-verify", "screenshot-inventory-record", "screenshot-verify-fast"):
+            with self.subTest(target=target):
+                result = subprocess.run(
+                    ["make", "-n", target, "MODULE=:feature:savedfilters", "GRADLE_RUNNER=./gradlew"],
+                    cwd=SCRIPT.resolve().parents[2], check=True, capture_output=True, text=True,
+                )
+                command, = [line for line in result.stdout.splitlines() if "verifyPaparazziDebug" in line]
+                fast = target == "screenshot-verify-fast"
+                self.assertEqual("--rerun-tasks" in command, not fast)
+                self.assertEqual("-Pbillionbeers.screenshot.incremental=true" in command, fast)
+                self.assertIn(":feature:savedfilters:verifyPaparazziDebug", command)
+                self.assertIn("--continue", command)
+                self.assertIn("check-screenshot-inventory.py", result.stdout)
+
     def test_matching_inventory_passes(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stderr)
