@@ -8,6 +8,7 @@ import collections
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -24,70 +25,107 @@ def read_rows(path: Path) -> list[tuple[str, ...]]:
     return rows
 
 
-def actual_rows(inventory_dir: Path) -> list[tuple[str, ...]]:
-    files = sorted(inventory_dir.glob("*.tsv"))
-    if not files:
-        raise ValueError(f"no inventory TSV files found in {inventory_dir}")
-    return [row for path in files for row in read_rows(path)]
-
-
 def format_rows(rows: list[tuple[str, ...]]) -> str:
     # Empty trailing columns are implicit in the baseline to avoid Git's trailing-whitespace
     # check rejecting the tabs Paparazzi emits for unused metadata fields.
     return "".join("\t".join(row).rstrip("\t") + "\n" for row in sorted(rows))
 
 
+PACKAGE = "com.simtop.billionbeers.screenshot"
+CATALOG = (f"{PACKAGE}.SimpleScreenshotTest", "simple_text_screenshot")
+
+
 def generated_test_class(namespace: str) -> str:
     safe_name = namespace.replace(".", "_")
     return (
-        "com.simtop.billionbeers.screenshot_"
+        f"{PACKAGE}."
         + safe_name[0].upper()
         + safe_name[1:]
         + "ScreenshotTest"
     )
 
 
+def screenshot_modules(root: Path) -> dict[str, str]:
+    modules = {}
+    for directory, children, files in os.walk(root):
+        children[:] = [d for d in children if d not in {"build", "src"} and not d.startswith(".")]
+        if "build.gradle.kts" not in files:
+            continue
+        build = Path(directory) / "build.gradle.kts"
+        source = build.read_text(encoding="utf-8")
+        if '"billionbeers.android.screenshot"' not in source:
+            continue
+        namespace = re.search(r'namespace\s*=\s*"([^"]+)"', source)
+        if not namespace:
+            raise ValueError(f"missing screenshot namespace in {build}")
+        module = ":".join(build.parent.relative_to(root).parts)
+        modules[module] = namespace.group(1)
+    if "catalog" not in modules:
+        raise ValueError("missing handwritten screenshot owner :catalog")
+    return modules
+
+
+def verify_execution(module: Path, expected: list[tuple[str, str]], started: int) -> None:
+    if not expected or len(set(expected)) != len(expected):
+        raise ValueError(f"{module}: empty or duplicate screenshot IDs")
+    observed = collections.Counter()
+    results = module / "build/test-results/testDebugUnitTest"
+    # Gradle shortens long report filenames. Read identities from the XML itself.
+    for report in sorted(results.glob("TEST-*.xml")):
+        if report.stat().st_mtime_ns <= started:
+            raise ValueError(f"stale JUnit report: {report}")
+        suite = ET.parse(report).getroot()
+        for case in suite.findall("testcase"):
+            identity = (case.attrib["classname"], case.attrib["name"])
+            if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                raise ValueError(f"{report}: screenshot did not pass: {identity}")
+            observed[identity] += 1
+    wanted = collections.Counter(expected)
+    if wanted != observed:
+        raise ValueError(
+            f"{module}: JUnit screenshot mismatch. Missing {dict(wanted - observed)}, "
+            f"unexpected {dict(observed - wanted)}"
+        )
+
+
+def actual_rows(root: Path, inventory: Path, modules: dict[str, str]) -> list[tuple[str, ...]]:
+    started = (inventory / ".started").stat().st_mtime_ns
+    files = set(inventory.glob("*.tsv"))
+    current = []
+    for owner, namespace in modules.items():
+        module = root.joinpath(*owner.split(":"))
+        if owner == "catalog":
+            verify_execution(module, [CATALOG], started)
+            continue
+        path = inventory / (namespace.replace(".", "_") + ".tsv")
+        if path not in files or path.stat().st_mtime_ns <= started:
+            raise ValueError(f"missing or stale discovery inventory: {path}")
+        files.remove(path)
+        rows = read_rows(path)
+        if any(row[0] != namespace or not row[1] for row in rows):
+            raise ValueError(f"{path}: wrong owner or missing screenshot ID")
+        runner = generated_test_class(namespace)
+        verify_execution(module, [(runner, f"snapshot[{row[1]}]") for row in rows], started)
+        current.extend(rows)
+    if files:
+        raise ValueError(f"unexpected discovery inventory: {sorted(files)}")
+    return current
+
+
 def orphaned_goldens(
     root: Path,
     rows: list[tuple[str, ...]],
-    scoped_namespaces: set[str] | None = None,
+    modules: dict[str, str],
 ) -> list[tuple[str, str]]:
     previews_by_namespace: dict[str, set[str]] = collections.defaultdict(set)
     for row in rows:
         previews_by_namespace[row[0]].add(row[1])
 
     orphans = []
-    for current_directory, directories, _ in os.walk(root):
-        directories[:] = [
-            directory
-            for directory in directories
-            if directory not in {"build", ".git", ".gradle"}
-            and not directory.startswith(".")
-        ]
-        images = Path(current_directory)
-        if (
-            images.name != "images"
-            or images.parent.name != "snapshots"
-            or images.parent.parent.name != "test"
-        ):
-            continue
-
-        module_root = images.parents[3]
-        build_file = module_root / "build.gradle.kts"
-        if not build_file.is_file():
-            continue
-        namespace_match = re.search(
-            r"namespace\s*=\s*[\"']([^\"']+)[\"']",
-            build_file.read_text(encoding="utf-8"),
-        )
-        if not namespace_match:
-            continue
-        namespace = namespace_match.group(1)
-        if scoped_namespaces is not None and namespace not in scoped_namespaces:
-            continue
-        previews = previews_by_namespace.get(namespace, set())
-
-        generated_prefix = generated_test_class(namespace) + "_snapshot["
+    for owner, namespace in modules.items():
+        images = root.joinpath(*owner.split(":")) / "src/test/snapshots/images"
+        previews = previews_by_namespace[namespace]
+        generated_prefix = generated_test_class(namespace).replace(f"{PACKAGE}.", f"{PACKAGE}_") + "_snapshot["
         for golden in images.glob("*.png"):
             if not golden.name.startswith(generated_prefix):
                 continue
@@ -108,41 +146,31 @@ def main() -> int:
         help="repository root used to find Paparazzi goldens",
     )
     parser.add_argument("--update", action="store_true", help="replace the baseline with this inventory")
-    parser.add_argument(
-        "--scoped",
-        action="store_true",
-        help="limit comparison/update to modules represented by inventory files",
-    )
+    parser.add_argument("--module", help="requested Gradle module, e.g. :feature:savedfilters")
     args = parser.parse_args()
 
     try:
         if not args.root.is_dir():
             raise ValueError(f"repository root does not exist: {args.root}")
-        current = actual_rows(args.inventory)
+        modules = screenshot_modules(args.root)
+        if args.module:
+            owner = args.module.removeprefix(":")
+            if owner not in modules:
+                raise ValueError(f"unknown screenshot owner: {args.module}")
+            modules = {owner: modules[owner]}
+        current = actual_rows(args.root, args.inventory, modules)
         expected = read_rows(args.baseline)
-        if args.scoped:
-            inventory_files = {path.name for path in args.inventory.glob("*.tsv")}
-            scoped_modules = {row[0] for row in current}
-            scoped_modules.update(
-                row[0] for row in expected
-                if f"{row[0].replace('.', '_')}.tsv" in inventory_files
-            )
-            scoped_namespaces = scoped_modules
-            current = [row for row in current if row[0] in scoped_modules]
-            expected_in_scope = [row for row in expected if row[0] in scoped_modules]
-        else:
-            scoped_namespaces = None
-            expected_in_scope = expected
-        orphans = orphaned_goldens(args.root, current, scoped_namespaces)
+        scoped = set(modules.values())
+        expected_in_scope = [row for row in expected if not args.module or row[0] in scoped]
+        orphans = orphaned_goldens(args.root, current, modules)
+        print(f"Verified {len(current) + int('catalog' in modules)} fresh JUnit screenshots")
         if args.update:
-            updated = current
-            if args.scoped:
-                updated.extend(row for row in expected if row not in expected_in_scope)
+            updated = current + [row for row in expected if args.module and row[0] not in scoped]
             args.baseline.parent.mkdir(parents=True, exist_ok=True)
             args.baseline.write_text(format_rows(updated), encoding="utf-8")
             print(f"Updated {args.baseline} with {len(current)} executed preview configurations")
             return 0
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, ET.ParseError, KeyError) as error:
         print(f"screenshot inventory error: {error}", file=sys.stderr)
         return 2
 
