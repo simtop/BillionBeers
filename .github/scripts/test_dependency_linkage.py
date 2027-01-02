@@ -382,6 +382,16 @@ class LinkageTest(unittest.TestCase):
         result = self.run_checker(manifest)
         return result
 
+    def test_updated_library_can_clone_arrays(self):
+        before = self.compile("before", {"lib/Updated.java":
+            "package lib; public class Updated { public static Object copy(int[] a) { return a; } }"})
+        after = self.compile("after", {"lib/Updated.java":
+            "package lib; public class Updated { public static Object copy(int[] a) { return a.clone(); } }"})
+        project = self.compile("project", {"Client.java": "class Client {}"})
+        result = self.check_inputs([("old", "updated:1", before), ("new", "updated:2", after),
+            ("changed", "updated:1", before), ("changed", "updated:2", after), ("project", ":app", project)])
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_updated_library_requires_missing_method_in_unchanged_dependency(self):
         result = self.introduced_reference()
         self.assertEqual(1, result.returncode, result.stderr)
