@@ -160,7 +160,7 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
                             } else {
                                 NightMode.NOTNIGHT
                             },
-                        )
+                        ).withPreviewViewport(configuration)
                     }
 
                     companion object {

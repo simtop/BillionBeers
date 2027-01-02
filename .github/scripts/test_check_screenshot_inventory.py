@@ -99,7 +99,8 @@ if outcome != "missing":
     (folder / "actual.png").write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d49484452000003e800000271"))
 request = {"preset": "-1 -1", "exact": "800 360", "partial": "800 -1"}.get(outcome, "800 640")
 if outcome != "missing-viewport":
-    (folder / "viewport.tsv").write_text((request + " 0 1600 0 720 2.0 1.5 light fr ltr").replace(" ", "\\t"))
+    policy = "exact" if outcome == "exact" else "preset"
+    (folder / "viewport.tsv").write_text((request + " 0 1600 0 720 2.0 1.5 light fr ltr " + policy).replace(" ", "\\t"))
 for report in Path("feature/example/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
     report.touch()
 if outcome == "failure":
@@ -136,6 +137,7 @@ if outcome == "failure":
             self.assertEqual(result.returncode, 0, result.stderr)
             manifest, = set(self.inventory.glob("case-*/result.json")) - before
             viewport = json.loads(manifest.read_text())["viewport"]
+            self.assertEqual(viewport["policy"], "exact" if outcome == "exact" else "preset")
             self.assertEqual(viewport["sizeCheck"], check)
             self.assertEqual(viewport["mismatchedAxes"], ["height"] if outcome == "pass" else [])
             self.assertEqual(viewport["root"]["maxDp"], [800, 360])

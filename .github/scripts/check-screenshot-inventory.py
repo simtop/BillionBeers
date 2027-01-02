@@ -152,9 +152,9 @@ def viewport(directory: Path, preview: tuple[str, ...]) -> dict:
     """Compare dp requests with root constraints. Paparazzi can scale the exported PNG."""
     raw = (directory / "viewport.tsv").read_text(encoding="utf-8").strip().split("\t")
     width, height, min_w, max_w, min_h, max_h = map(int, raw[:6])
-    scale, font, theme, locale, direction = raw[6:]
+    scale, font, theme, locale, direction, policy = raw[6:]
     density = float(scale)
-    if density <= 0 or min(max_w, max_h) <= 0:
+    if policy not in {"exact", "preset"} or density <= 0 or min(max_w, max_h) <= 0:
         raise ValueError(f"invalid viewport: {raw}")
     with (directory / "actual.png").open("rb") as image:
         header = image.read(24)
@@ -169,9 +169,9 @@ def viewport(directory: Path, preview: tuple[str, ...]) -> dict:
     match = "preset-only" if not any(requested) else ("mismatch" if mismatches else "matched")
     root_dp = [round(n / density, 2) for n in (max_w, max_h)]
     preset = "PIXEL_TABLET" if preview[6] == "expanded" else "PIXEL_5"
-    print(f"Viewport {match}: requested {requested} dp, {preset} root {root_dp} dp, PNG {dimensions} px")
+    print(f"Viewport {match}: requested {requested} dp, {policy} ({preset}) root {root_dp} dp, PNG {dimensions} px")
     return {
-        "preset": preset, "sizeCheck": match, "mismatchedAxes": mismatches,
+        "policy": policy, "preset": preset, "sizeCheck": match, "mismatchedAxes": mismatches,
         "requested": {"dp": requested, "theme": preview[2], "fontScale": float(preview[3]),
                       "locale": preview[4], "direction": preview[5], "device": preview[9]},
         "root": {"maxDp": root_dp, "minPx": [min_w, min_h], "maxPx": [max_w, max_h],
