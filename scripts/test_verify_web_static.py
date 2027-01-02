@@ -55,6 +55,14 @@ class VerifyWebStaticTest(unittest.TestCase):
         )
         self.assertIn("runtime.wasm", verifier.verify_distribution(directory))
 
+    def test_minified_webpack_runtime_name_is_accepted(self):
+        directory = self.write_distribution(
+            '<!doctype html><script src="web-app.js"></script>',
+            javascript='e.exports=t.p+"app.wasm"; e.exports=n.p+"runtime.wasm";',
+            wasm_names=("app.wasm", "runtime.wasm"),
+        )
+        self.assertIn("runtime.wasm", verifier.verify_distribution(directory))
+
     def test_missing_referenced_wasm_is_rejected_even_when_unrelated_wasm_exists(self):
         directory = self.write_distribution(
             '<!doctype html><script src="web-app.js"></script>',

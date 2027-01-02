@@ -247,7 +247,7 @@ async function focusNativeEditor(devtools) {
   const focusExpression = `(() => {
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    return active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA';
+    return active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || active?.isContentEditable;
   })()`;
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {

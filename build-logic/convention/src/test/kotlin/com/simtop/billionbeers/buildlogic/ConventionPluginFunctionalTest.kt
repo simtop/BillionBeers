@@ -158,6 +158,48 @@ class ConventionPluginFunctionalTest {
   }
 
   @Test
+  fun `scoped test dispatcher separates unit and screenshot selectors by owner`() {
+    writeScreenshotFixture("\ninclude(\":sample\")")
+    writeBuildFile(
+      """
+      tasks.register("testModule") {
+        val selected = providers.gradleProperty("testModule").get().removePrefix(":")
+        dependsOn(":" + selected + ":testDebugUnitTest")
+      }
+      """.trimIndent(),
+    )
+    writeFile(
+      "sample/build.gradle.kts",
+      """
+      plugins {
+        id("com.android.library")
+        id("billionbeers.android.screenshot")
+      }
+      android {
+        namespace = "com.simtop.sample"
+        compileSdk = 37
+      }
+      tasks.withType<Test>().configureEach {
+        if (name == "testDebugUnitTest") {
+          println("RUNNER_FILTER=" + filter.includePatterns + "/" + filter.excludePatterns)
+        }
+      }
+      """.trimIndent(),
+    )
+
+    fun assertFilter(expected: String, vararg arguments: String) {
+      val result = runner().withArguments(*arguments, "--dry-run").build()
+      assertTrue(result.output.contains("RUNNER_FILTER=" + expected), result.output)
+    }
+
+    val screenshots = "[com.simtop.billionbeers.screenshot.*]"
+    assertFilter("[]/$screenshots", "testModule", "-PtestModule=:sample")
+    assertFilter("[]/$screenshots", ":testModule", "-PtestModule=sample")
+    assertFilter("[]/[]", "testModule", "-PtestModule=:sample", "sample:verifyPaparazziDebug")
+    assertFilter("$screenshots/[]", "testModule", "-PtestModule=:snapshot-testing", ":sample:verifyPaparazziDebug")
+  }
+
+  @Test
   fun `Metro graph reports stay opt-in`() {
     writeSettings()
     writeBuildFile(
@@ -459,8 +501,8 @@ class ConventionPluginFunctionalTest {
       .withPluginClasspath()
       .forwardOutput()
 
-  private fun writeScreenshotFixture() {
-    writeSettings("include(\":snapshot-testing\", \":snapshot-processor\")")
+  private fun writeScreenshotFixture(extra: String = "") {
+    writeSettings("include(\":snapshot-testing\", \":snapshot-processor\")" + extra)
     writeFile(
       "snapshot-testing/build.gradle.kts",
       """
