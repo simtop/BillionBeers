@@ -100,6 +100,13 @@ Open the new directory printed by the command. Its `result.json` identifies the 
 JUnit result, `actual.png` is the current rendering and `expected.png` is a copy of the
 reviewed golden. A visual failure exits nonzero and includes Paparazzi's `diff.png`.
 Missing evidence or a setup failure can leave an incomplete directory without a result.
+For generated previews, read `viewport` in the JSON before drawing conclusions about
+layout coverage. It reports the preview request, device preset, incoming Compose root
+constraints, density, font scale, Android night mode, locale, layout direction and exported
+PNG dimensions. The image can be scaled down. Root values precede overrides inside the
+preview. A passing pixel comparison can still have `sizeCheck: mismatch`. A `preset-only`
+result means neither axis requested an explicit size.
+
 Use the inventory command to verify the whole owner after editing. A focused pass covers
 one case even if its discovery TSV lists the whole module.
 
