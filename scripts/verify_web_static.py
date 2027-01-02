@@ -48,7 +48,7 @@ def _relative_asset_path(reference: str, entrypoint: Path) -> Path:
     return Path(normalized)
 
 
-WASM_REFERENCE_PATTERN = re.compile(r"r\.p\s*\+\s*([\"'])([^\"']+\.wasm)\1")
+WASM_REFERENCE_PATTERN = re.compile(r"(?<![\w$])[$A-Za-z_][\w$]*\.p\s*\+\s*([\"'])([^\"']+\.wasm)\1")
 
 
 def _referenced_wasm_assets(root: Path, javascript_files: list[Path]) -> set[str]:

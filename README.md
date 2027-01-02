@@ -299,7 +299,7 @@ surviving mutation fails the command and points to a change the tests did not ca
 | :--- | :--- |
 | **Kotlin** | 2.5.0 |
 | **Gradle** | 9.9.4 |
-| **Compose BOM** | 2026.11.01 |
+| **Compose BOM** | 2026.12.00 |
 | **Metro DI** | 1.6.1 |
 | **Room DB** | 2.8.5 |
 <!-- END_VERSIONS -->
