@@ -415,12 +415,17 @@ async function verifySavedFilterHistory(devtools) {
   // field bounds and replay the real click until the backing editor owns focus.
   await focusNativeEditor(devtools);
   await new Promise(resolve => setTimeout(resolve, 300));
+  // Compose updates the backing field selection asynchronously. Wait for each edit to
+  // reach the textbox before dispatching another character at a potentially stale caret.
+  let typed = '';
   for (const text of 'Smoke saved filter') {
     await devtools.send('Input.dispatchKeyEvent', { type: 'keyDown', key: text });
     await devtools.send('Input.dispatchKeyEvent', { type: 'char', text, unmodifiedText: text });
     await devtools.send('Input.dispatchKeyEvent', { type: 'keyUp', key: text });
+    typed += text;
+    await waitFor(devtools, `${accessibilityNodesExpression()}.some(n =>
+      n.getAttribute('role') === 'textbox' && n.textContent.includes(${JSON.stringify(typed)}))`);
   }
-  await waitFor(devtools, `${accessibilityNodesExpression()}.some(n => n.textContent.includes('Smoke saved filter'))`);
   await new Promise(resolve => setTimeout(resolve, 300));
   await clickControl(devtools, 'Save');
   await new Promise(resolve => setTimeout(resolve, 300));
