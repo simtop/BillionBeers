@@ -134,7 +134,7 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
                         paparazzi.snapshot(name = snapshotName) {
                             SnapshotImageEnvironment {
                                 BillionBeersTheme {
-                                    content()
+                                    ScreenshotViewport(configuration, content)
                                 }
                             }
                         }

@@ -96,7 +96,10 @@ folder = Path(os.environ["BB_FOCUS_OUTPUT"])
 shutil.copyfile("baseline.tsv", folder / "module.tsv")
 outcome = os.environ["OUTCOME"]
 if outcome != "missing":
-    (folder / "actual.png").write_bytes(b"rendered")
+    (folder / "actual.png").write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d49484452000003e800000271"))
+request = {"preset": "-1 -1", "exact": "800 360", "partial": "800 -1"}.get(outcome, "800 640")
+if outcome != "missing-viewport":
+    (folder / "viewport.tsv").write_text((request + " 0 1600 0 720 2.0 1.5 light fr ltr").replace(" ", "\\t"))
 for report in Path("feature/example/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
     report.touch()
 if outcome == "failure":
@@ -123,6 +126,23 @@ if outcome == "failure":
         self.previews("PreviewB")
         self.assertNotEqual(self.run_focus().returncode, 0)
         self.assertEqual(len(list(self.inventory.glob("case-*/result.json"))), 1)
+
+    def test_requested_dp_compares_with_constraints_independently_of_png_size(self):
+        self.previews("PreviewA")
+        for outcome, check in [("pass", "mismatch"), ("preset", "preset-only"),
+                               ("exact", "matched"), ("partial", "matched")]:
+            before = set(self.inventory.glob("case-*/result.json"))
+            result = self.run_focus(outcome=outcome)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest, = set(self.inventory.glob("case-*/result.json")) - before
+            viewport = json.loads(manifest.read_text())["viewport"]
+            self.assertEqual(viewport["sizeCheck"], check)
+            self.assertEqual(viewport["mismatchedAxes"], ["height"] if outcome == "pass" else [])
+            self.assertEqual(viewport["root"]["maxDp"], [800, 360])
+            self.assertEqual(viewport["root"]["locale"], "fr")
+            self.assertEqual(viewport["root"]["fontScale"], 1.5)
+            self.assertEqual(viewport["pngPx"], [1000, 625])
+        self.assertNotEqual(self.run_focus(outcome="missing-viewport").returncode, 0)
 
     def test_focus_rejects_wildcards_missing_and_duplicate_names_and_updates(self):
         for case in ("*", "PreviewA[0]", "Absent"):

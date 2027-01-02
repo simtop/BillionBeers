@@ -10,6 +10,7 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -147,6 +148,39 @@ def orphaned_goldens(
     return sorted(orphans)
 
 
+def viewport(directory: Path, preview: tuple[str, ...]) -> dict:
+    """Compare dp requests with root constraints. Paparazzi can scale the exported PNG."""
+    raw = (directory / "viewport.tsv").read_text(encoding="utf-8").strip().split("\t")
+    width, height, min_w, max_w, min_h, max_h = map(int, raw[:6])
+    scale, font, theme, locale, direction = raw[6:]
+    density = float(scale)
+    if density <= 0 or min(max_w, max_h) <= 0:
+        raise ValueError(f"invalid viewport: {raw}")
+    with (directory / "actual.png").open("rb") as image:
+        header = image.read(24)
+    if len(header) != 24 or not header.startswith(b"\x89PNG\r\n\x1a\n") or header[12:16] != b"IHDR":
+        raise ValueError("invalid focused PNG header")
+    dimensions = struct.unpack(">II", header[16:24])
+    requested = [n if n > 0 else None for n in (width, height)]
+    mismatches = [
+        axis for axis, dp, px in zip(("width", "height"), requested, (max_w, max_h))
+        if dp and abs(dp * density - px) > 0.5
+    ]
+    match = "preset-only" if not any(requested) else ("mismatch" if mismatches else "matched")
+    root_dp = [round(n / density, 2) for n in (max_w, max_h)]
+    preset = "PIXEL_TABLET" if preview[6] == "expanded" else "PIXEL_5"
+    print(f"Viewport {match}: requested {requested} dp, {preset} root {root_dp} dp, PNG {dimensions} px")
+    return {
+        "preset": preset, "sizeCheck": match, "mismatchedAxes": mismatches,
+        "requested": {"dp": requested, "theme": preview[2], "fontScale": float(preview[3]),
+                      "locale": preview[4], "direction": preview[5], "device": preview[9]},
+        "root": {"maxDp": root_dp, "minPx": [min_w, min_h], "maxPx": [max_w, max_h],
+                 "density": density, "fontScale": float(font), "locale": locale,
+                 "direction": direction, "theme": theme},
+        "pngPx": dimensions,
+    }
+
+
 def focus(root: Path, output: Path, owner: str, namespace: str, case: str, baseline: Path) -> int:
     """Verify one reviewed ID. Never issue a module or suite inventory verdict here."""
     if not re.fullmatch(r"[a-zA-Z0-9_]+", case):
@@ -208,6 +242,8 @@ def focus(root: Path, output: Path, owner: str, namespace: str, case: str, basel
         "test": runner + "." + method, "passed": not failed, "seconds": round(elapsed, 3),
         "expected": "expected.png", "actual": "actual.png", "diff": "diff.png" if failed else None,
     }
+    if owner != "catalog":
+        manifest["viewport"] = viewport(directory, matches[0])
     (directory / "result.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Focused case {'failed' if failed else 'passed'}: {directory / 'result.json'}")
     return int(failed)
