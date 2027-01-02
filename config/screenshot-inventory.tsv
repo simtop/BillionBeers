@@ -24,13 +24,13 @@ com.simtop.billionbeers	CollectionWelcomePreview_font200_es	light	2.0	es	ltr	com
 com.simtop.billionbeers	CollectionWelcomePreview_fr	light	1.0	fr	ltr	compact	Collection French
 com.simtop.billionbeers	CollectionWelcomeRtlPreview	light	1.0	en	ltr	compact	Collection RTL
 com.simtop.billionbeers	CollectionWelcomeWidePreview	light	1.0	en	ltr	expanded	Collection wide
-com.simtop.billionbeers	WelcomeLandscapePreview	light	1.0	en	ltr	expanded	Welcome landscape
+com.simtop.billionbeers	WelcomeLandscapePreview	light	1.0	en	ltr	expanded	Welcome landscape	Exact viewport
 com.simtop.billionbeers	WelcomePreview	light	1.0	en	ltr	compact	Welcome light
 com.simtop.billionbeers	WelcomePreview_dark	dark	1.0	en	ltr	compact	Welcome dark
 com.simtop.billionbeers	WelcomePreview_font200_es	light	2.0	es	ltr	compact	Welcome Spanish large
 com.simtop.billionbeers	WelcomePreview_fr	light	1.0	fr	ltr	compact	Welcome French
 com.simtop.billionbeers	WelcomeRtlPreview	light	1.0	en	ltr	compact	Welcome RTL
-com.simtop.billionbeers	WelcomeWidePreview	light	1.0	en	ltr	expanded	Welcome wide
+com.simtop.billionbeers	WelcomeWidePreview	light	1.0	en	ltr	expanded	Welcome wide	Exact viewport
 com.simtop.billionbeers.composefixture.screenshot	ComposeFixturePreview	light	1.0	en	ltr	compact	Compose Multiplatform fixture
 com.simtop.billionbeers.core.designsystem	DialogContentAccessibilityMatrixPreview_dark_font100_en_ltr_compact	dark	1.0	en	ltr	compact
 com.simtop.billionbeers.core.designsystem	DialogContentAccessibilityMatrixPreview_dark_font100_en_ltr_expanded	dark	1.0	en	ltr	expanded
@@ -342,8 +342,8 @@ com.simtop.feature.beerslist	BeersListScreenPreview_SUCCESS_MULTIPLE_ITEMS	light
 com.simtop.feature.beerslist	BeersListScreenPreview_SUCCESS_MULTIPLE_ITEMS_dark	dark	1.0	en	ltr	compact	Dark Mode	Themes
 com.simtop.feature.favorites	FavoritesEmptyPreview	light	1.0	en	ltr	compact	Light Mode	Themes
 com.simtop.feature.favorites	FavoritesEmptyPreview_dark	dark	1.0	en	ltr	compact	Dark Mode	Themes
-com.simtop.feature.savedfilters	SavedFiltersLargeTextPreview	light	2.0	en	ltr	compact
-com.simtop.feature.savedfilters	SavedFiltersLargeTextPreview_font200_fr	light	2.0	fr	ltr	compact
+com.simtop.feature.savedfilters	SavedFiltersLargeTextPreview	light	2.0	en	ltr	compact		Exact viewport
+com.simtop.feature.savedfilters	SavedFiltersLargeTextPreview_font200_fr	light	2.0	fr	ltr	compact		Exact viewport
 com.simtop.feature.savedfilters	SavedFiltersPreview_0	light	1.0	en	ltr	compact	Light Mode	Themes
 com.simtop.feature.savedfilters	SavedFiltersPreview_0_dark	dark	1.0	en	ltr	compact	Dark Mode	Themes
 com.simtop.feature.savedfilters	SavedFiltersPreview_1	light	1.0	en	ltr	compact	Light Mode	Themes

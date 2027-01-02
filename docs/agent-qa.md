@@ -107,6 +107,13 @@ PNG dimensions. The image can be scaled down. Root values precede overrides insi
 preview. A passing pixel comparison can still have `sizeCheck: mismatch`. A `preset-only`
 result means neither axis requested an explicit size.
 
+By default the runner chooses a phone or tablet preset. To test a specific size, use
+`@Preview(group = "Exact viewport", widthDp = 800, heightDp = 360)`. Both dimensions
+must be positive. Paparazzi keeps the preset density, sets the orientation and sizes
+the screen in pixels. Every run, including recording, checks the Compose root against
+the requested size. See `viewport.policy` for the mode. Review the changed images and
+the inventory group when opting a case in. Its case ID stays the same.
+
 Use the inventory command to verify the whole owner after editing. A focused pass covers
 one case even if its discovery TSV lists the whole module.
 
