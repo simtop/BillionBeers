@@ -97,7 +97,6 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
                 package com.simtop.billionbeers.screenshot
 
                 import app.cash.paparazzi.DeviceConfig
-                import app.cash.paparazzi.Paparazzi
                 import com.android.resources.LayoutDirection
                 import com.android.resources.NightMode
                 import com.android.resources.UiMode
@@ -121,7 +120,7 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
                 ) {
 
                     @get:Rule
-                    val paparazzi = Paparazzi(
+                    val paparazzi = screenshotRule(
                         deviceConfig = deviceConfig(configuration),
                         theme = if (configuration.theme == "dark") {
                             "android:Theme.Material.NoActionBar"
@@ -176,7 +175,11 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
                                 "KSP produced duplicate screenshot IDs for " + MODULE_NAMESPACE
                             }
                             writeInventory(snapshots)
-                            return snapshots.map { snapshot ->
+                            // JUnit Vintage cannot select snapshot[provider_id] reliably via --tests.
+                            // Keep discovery complete and restrict the actual parameter list exactly.
+                            val focus = System.getProperty("billionbeers.screenshot.focus")
+                            val selected = if (focus == null) snapshots else listOf(snapshots.single { it.name == focus })
+                            return selected.map { snapshot ->
                                 arrayOf<Any>(snapshot.name, snapshot.content, snapshot.configuration)
                             }
                         }
@@ -218,7 +221,7 @@ val generatePaparazziTest = tasks.register("generatePaparazziTest") {
 
 // AGP 9 forbids passing Providers to AndroidSourceSet.srcDir (android.sourceset.disallowProvider),
 // so the generated dirs are registered as plain paths. Task dependencies are wired explicitly
-// below: KotlinCompile tasks source(generatePaparazziTest).
+// below: KotlinCompile tasks source(generatePaparazziTest, screenshotRuleDir).
 val generatedPaparazziTestDir = layout.buildDirectory.dir("generated/paparazzi-test/kotlin").get().asFile
 
 pluginManager.withPlugin("com.android.application") {
@@ -244,9 +247,10 @@ pluginManager.withPlugin("com.android.dynamic-feature") {
 // generated file into the *instrumented* compile - where Paparazzi is not on the classpath. That was
 // latent only because no screenshot-enabled module had an androidTest source set; the first one to
 // add one failed with "Unresolved reference 'Paparazzi'" before this task had any chance to run.
+val screenshotRuleDir = rootProject.layout.projectDirectory.dir("snapshot-testing/src/paparazzi/kotlin")
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     if (name.contains("UnitTest", ignoreCase = true)) {
-        source(generatePaparazziTest)
+        source(generatePaparazziTest, screenshotRuleDir)
     }
 }
 
@@ -283,9 +287,24 @@ val runsUnitOnly = requestsUnit && !requestsPaparazzi
 tasks.withType<Test>().configureEach {
     // Incremental verification can reuse compilation and resources. Both a cached
     // and an up-to-date Test verdict would leave no fresh execution evidence.
+    val focus = providers.gradleProperty("billionbeers.screenshot.focus").orNull == "true"
     if (name == "testDebugUnitTest" && runsPaparazziOnly && "verifyPaparazziDebug" in projectTasks &&
-        inventoryPathProvider.isPresent && providers.gradleProperty("billionbeers.screenshot.incremental").orNull == "true"
+        (focus || inventoryPathProvider.isPresent) &&
+        providers.gradleProperty("billionbeers.screenshot.incremental").orNull == "true"
     ) {
+        if (focus) {
+            // These change per render. Resolve them at execution so a new run directory
+            // or another case in the same class can reuse the configuration cache.
+            val caseId = providers.environmentVariable("BB_FOCUS_CASE")
+            val destination = providers.environmentVariable("BB_FOCUS_OUTPUT")
+            inputs.property("focusedCase", caseId)
+            inputs.property("focusedOutput", destination)
+            doFirst {
+                val test = this as Test
+                test.systemProperty("billionbeers.screenshot.focus", caseId.get())
+                test.systemProperty("billionbeers.screenshot.inventory", destination.get())
+            }
+        }
         outputs.upToDateWhen { false }
         outputs.doNotCacheIf("Always execute local screenshot verification") { true }
     }
