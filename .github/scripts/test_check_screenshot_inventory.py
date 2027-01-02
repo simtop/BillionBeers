@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -59,7 +61,7 @@ class ScreenshotInventoryTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_checker(self, *extra):
+    def run_checker(self, *extra, env=None):
         return subprocess.run(
             [
                 sys.executable,
@@ -71,9 +73,76 @@ class ScreenshotInventoryTest(unittest.TestCase):
                 *extra,
             ],
             check=False,
+            env=env,
             capture_output=True,
             text=True,
         )
+
+    def run_focus(self, case="PreviewA", outcome="pass"):
+        images = self.module / "src/test/snapshots/images"
+        images.mkdir(parents=True, exist_ok=True)
+        golden = images / f"{PACKAGE}_ModuleScreenshotTest_snapshot[PreviewA]_previewa.png"
+        golden.write_bytes(b"\x89PNG\r\n\x1a\nreference")
+        runner = self.root / "runner.py"
+        runner.write_text(
+            """
+import os, shutil, sys
+from pathlib import Path
+assert sys.argv[1:4] == [":feature:example:verifyPaparazziDebug", "--tests",
+                       "com.simtop.billionbeers.screenshot.ModuleScreenshotTest"]
+assert "-Pbillionbeers.screenshot.focus=true" in sys.argv
+assert os.environ["BB_FOCUS_CASE"] == "PreviewA"
+folder = Path(os.environ["BB_FOCUS_OUTPUT"])
+shutil.copyfile("baseline.tsv", folder / "module.tsv")
+outcome = os.environ["OUTCOME"]
+if outcome != "missing":
+    (folder / "actual.png").write_bytes(b"rendered")
+for report in Path("feature/example/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+    report.touch()
+if outcome == "failure":
+    delta = Path("feature/example/build/paparazzi/failures/debug")
+    delta.mkdir(parents=True)
+    name = next(Path("feature/example/src/test/snapshots/images").glob("*.png")).name
+    (delta / ("delta-" + name)).write_bytes(b"delta")
+    sys.exit(1)
+""", encoding="utf-8",
+        )
+        return self.run_checker(
+            "--module", ":feature:example", "--focus", case,
+            env=dict(os.environ, GRADLE_RUNNER=shlex.join([sys.executable, str(runner)]), OUTCOME=outcome),
+        )
+
+    def test_focus_requires_one_result_and_never_uses_an_old_image(self):
+        self.previews("PreviewA")
+        result = self.run_focus()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("inventory matches", result.stdout)
+        self.assertNotEqual(self.run_focus(outcome="missing").returncode, 0)
+        self.previews("PreviewA", "PreviewB")
+        self.assertNotEqual(self.run_focus().returncode, 0)
+        self.previews("PreviewB")
+        self.assertNotEqual(self.run_focus().returncode, 0)
+        self.assertEqual(len(list(self.inventory.glob("case-*/result.json"))), 1)
+
+    def test_focus_rejects_wildcards_missing_and_duplicate_names_and_updates(self):
+        for case in ("*", "PreviewA[0]", "Absent"):
+            self.assertNotEqual(self.run_focus(case).returncode, 0)
+        self.baseline.write_text(self.baseline.read_text() * 2)
+        self.assertNotEqual(self.run_focus().returncode, 0)
+        self.assertNotEqual(self.run_checker("--module", ":feature:example", "--update", "--focus", "PreviewA").returncode, 0)
+        self.assertFalse(list(self.inventory.glob("case-*")))
+
+    def test_focus_preserves_actual_expected_and_diff_for_the_requested_failure(self):
+        self.previews("PreviewA", outcome="<failure/>")
+        result = self.run_focus(outcome="failure")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        manifest, = self.inventory.glob("case-*/result.json")
+        data = json.loads(manifest.read_text())
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["scope"], "single-case")
+        self.assertEqual(data["run"], manifest.parent.name)
+        for key in ("actual", "expected", "diff"):
+            self.assertTrue((manifest.parent / data[key]).is_file())
 
     def test_only_local_shortcut_allows_incremental_prerequisites(self):
         for target in ("screenshot-verify", "screenshot-inventory-record", "screenshot-verify-fast"):

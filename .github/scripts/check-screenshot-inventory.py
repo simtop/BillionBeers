@@ -5,9 +5,15 @@ from __future__ import annotations
 
 import argparse
 import collections
+import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
+import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -65,21 +71,27 @@ def screenshot_modules(root: Path) -> dict[str, str]:
     return modules
 
 
-def verify_execution(module: Path, expected: list[tuple[str, str]], started: int) -> None:
-    if not expected or len(set(expected)) != len(expected):
-        raise ValueError(f"{module}: empty or duplicate screenshot IDs")
-    observed = collections.Counter()
+def junit_cases(module: Path, started: int) -> list[ET.Element]:
+    cases = []
     results = module / "build/test-results/testDebugUnitTest"
     # Gradle shortens long report filenames. Read identities from the XML itself.
     for report in sorted(results.glob("TEST-*.xml")):
         if report.stat().st_mtime_ns <= started:
             raise ValueError(f"stale JUnit report: {report}")
         suite = ET.parse(report).getroot()
-        for case in suite.findall("testcase"):
-            identity = (case.attrib["classname"], case.attrib["name"])
-            if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
-                raise ValueError(f"{report}: screenshot did not pass: {identity}")
-            observed[identity] += 1
+        cases.extend(suite.findall("testcase"))
+    return cases
+
+
+def verify_execution(module: Path, expected: list[tuple[str, str]], started: int) -> None:
+    if not expected or len(set(expected)) != len(expected):
+        raise ValueError(f"{module}: empty or duplicate screenshot IDs")
+    observed = collections.Counter()
+    for case in junit_cases(module, started):
+        identity = (case.attrib["classname"], case.attrib["name"])
+        if any(case.find(tag) is not None for tag in ("skipped", "failure", "error")):
+            raise ValueError(f"{module}: screenshot did not pass: {identity}")
+        observed[identity] += 1
     wanted = collections.Counter(expected)
     if wanted != observed:
         raise ValueError(
@@ -135,6 +147,72 @@ def orphaned_goldens(
     return sorted(orphans)
 
 
+def focus(root: Path, output: Path, owner: str, namespace: str, case: str, baseline: Path) -> int:
+    """Verify one reviewed ID. Never issue a module or suite inventory verdict here."""
+    if not re.fullmatch(r"[a-zA-Z0-9_]+", case):
+        raise ValueError("use an exact CASE from the inventory, without wildcards or brackets")
+    module = root.joinpath(*owner.split(":"))
+    if owner == "catalog":
+        if case != CATALOG[1]:
+            raise ValueError(f"unknown catalog case: {case}")
+        runner, method = CATALOG
+        suffix = ""
+    else:
+        matches = [row for row in read_rows(baseline) if row[:2] == (namespace, case)]
+        if len(matches) != 1:
+            raise ValueError(f"expected one reviewed case for :{owner} / {case}, found {len(matches)}")
+        runner, method = generated_test_class(namespace), f"snapshot[{case}]"
+        suffix = "_" + case.lower()
+
+    filename = runner.replace(f"{PACKAGE}.", f"{PACKAGE}_") + f"_{method}{suffix}.png"
+    golden = module / "src/test/snapshots/images" / filename
+    before = golden.read_bytes()
+    if not before.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"invalid golden, check Git LFS: {golden}")
+    output.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="case-", dir=output)).resolve()
+    print(f"Focused screenshot only: {directory}", flush=True)
+    (directory / "expected.png").write_bytes(before)
+    started = (directory / "expected.png").stat().st_mtime_ns
+    command = shlex.split(os.environ.get("GRADLE_RUNNER", "./gradlew")) + [
+        f":{owner}:verifyPaparazziDebug", "--tests", runner,
+        "-Pbillionbeers.screenshot.incremental=true", "-Pbillionbeers.screenshot.focus=true",
+    ]
+    start = time.monotonic()
+    env = dict(os.environ, BB_FOCUS_CASE=case, BB_FOCUS_OUTPUT=str(directory))
+    result = subprocess.run(command, cwd=root, env=env, check=False)
+    elapsed = time.monotonic() - start
+    if golden.read_bytes() != before:
+        raise ValueError("golden changed during focused verification")
+    reports = junit_cases(module, started)
+    observed = [(c.attrib["classname"], c.attrib["name"]) for c in reports]
+    if observed != [(runner, method)] or reports[0].find("skipped") is not None:
+        raise ValueError(f"expected one execution of {runner}.{method}, got {observed}")
+    if owner != "catalog":
+        discovery = directory / (namespace.replace(".", "_") + ".tsv")
+        if [row for row in read_rows(discovery) if row[:2] == (namespace, case)] != matches:
+            raise ValueError(f"focused case metadata differs from the baseline: {case}")
+    actual = directory / "actual.png"
+    if not actual.is_file() or actual.stat().st_size == 0:
+        raise ValueError("focused test produced no new frame")
+    failed = any(reports[0].find(tag) is not None for tag in ("failure", "error"))
+    if failed != bool(result.returncode):
+        raise ValueError("Gradle and the focused test outcome disagree")
+    if failed:
+        delta = module / "build/paparazzi/failures/debug" / ("delta-" + filename)
+        if delta.stat().st_mtime_ns <= started:
+            raise ValueError(f"stale Paparazzi delta: {delta}")
+        shutil.copyfile(delta, directory / "diff.png")
+    manifest = {
+        "scope": "single-case", "run": directory.name, "module": ":" + owner, "case": case,
+        "test": runner + "." + method, "passed": not failed, "seconds": round(elapsed, 3),
+        "expected": "expected.png", "actual": "actual.png", "diff": "diff.png" if failed else None,
+    }
+    (directory / "result.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"Focused case {'failed' if failed else 'passed'}: {directory / 'result.json'}")
+    return int(failed)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path, help="directory written by make screenshot-verify")
@@ -147,7 +225,10 @@ def main() -> int:
     )
     parser.add_argument("--update", action="store_true", help="replace the baseline with this inventory")
     parser.add_argument("--module", help="requested Gradle module, e.g. :feature:savedfilters")
+    parser.add_argument("--focus", help="verify a single exact ID in the requested module")
     args = parser.parse_args()
+    if args.focus is not None and (not args.module or args.update):
+        parser.error("--focus requires --module and cannot update the inventory")
 
     try:
         if not args.root.is_dir():
@@ -157,6 +238,8 @@ def main() -> int:
             owner = args.module.removeprefix(":")
             if owner not in modules:
                 raise ValueError(f"unknown screenshot owner: {args.module}")
+            if args.focus is not None:
+                return focus(args.root, args.inventory, owner, modules[owner], args.focus, args.baseline)
             modules = {owner: modules[owner]}
         current = actual_rows(args.root, args.inventory, modules)
         expected = read_rows(args.baseline)
