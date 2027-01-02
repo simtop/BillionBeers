@@ -574,6 +574,10 @@ jobs:
             -o "$RUNNER_TEMP/japicmp.jar"
           echo "$JAPICMP_SHA256  $RUNNER_TEMP/japicmp.jar" | sha256sum --check
 
+      - name: Install public SDK stubs for deprecated platform APIs
+        if: steps.graph.outputs.changed == 'true'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"'
+
       - name: Verify linkage checker with compiled fixtures
         if: steps.graph.outputs.changed == 'true'
         run: make dependency-api-test JAPICMP="$RUNNER_TEMP/japicmp.jar"
