@@ -210,8 +210,8 @@ internal fun SavedFiltersPreview(
   }
 }
 
-@Preview(widthDp = 320, heightDp = 640, fontScale = 2f)
-@Preview(widthDp = 320, heightDp = 640, fontScale = 2f, locale = "fr")
+@Preview(group = "Exact viewport", widthDp = 320, heightDp = 640, fontScale = 2f)
+@Preview(group = "Exact viewport", widthDp = 320, heightDp = 640, fontScale = 2f, locale = "fr")
 @Composable
 internal fun SavedFiltersLargeTextPreview() {
   BillionBeersTheme {

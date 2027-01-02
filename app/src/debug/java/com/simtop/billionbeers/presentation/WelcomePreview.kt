@@ -28,13 +28,13 @@ internal fun WelcomePreview() {
   BillionBeersTheme { WelcomeScreen(onExplore = {}) }
 }
 
-@Preview(name = "Welcome landscape", widthDp = 800, heightDp = 360)
+@Preview(name = "Welcome landscape", group = "Exact viewport", widthDp = 800, heightDp = 360)
 @Composable
 internal fun WelcomeLandscapePreview() {
   WelcomePreview()
 }
 
-@Preview(name = "Welcome wide", widthDp = 840, heightDp = 900)
+@Preview(name = "Welcome wide", group = "Exact viewport", widthDp = 840, heightDp = 900)
 @Composable
 internal fun WelcomeWidePreview() {
   WelcomePreview()
