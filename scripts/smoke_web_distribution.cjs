@@ -247,7 +247,7 @@ async function focusNativeEditor(devtools) {
   const focusExpression = `(() => {
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    return active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA';
+    return active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || active?.classList.contains('compose-backing-field');
   })()`;
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -414,8 +414,10 @@ async function verifySavedFilterHistory(devtools) {
   // Compose may replace the native editor while a near-end list is recomposing. Reacquire the
   // field bounds and replay the real click until the backing editor owns focus.
   await focusNativeEditor(devtools);
+  await new Promise(resolve => setTimeout(resolve, 300));
   for (const text of 'Smoke saved filter') {
-    await devtools.send('Input.dispatchKeyEvent', { type: 'keyDown', key: text, text });
+    await devtools.send('Input.dispatchKeyEvent', { type: 'keyDown', key: text });
+    await devtools.send('Input.dispatchKeyEvent', { type: 'char', text, unmodifiedText: text });
     await devtools.send('Input.dispatchKeyEvent', { type: 'keyUp', key: text });
   }
   await waitFor(devtools, `${accessibilityNodesExpression()}.some(n => n.textContent.includes('Smoke saved filter'))`);
