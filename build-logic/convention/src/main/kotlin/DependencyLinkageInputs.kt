@@ -64,6 +64,9 @@ fun org.gradle.api.Project.registerDependencyLinkageInputs() {
     val export = tasks.register("exportReleaseDependencyConsumers", ExportDependencyConsumers::class.java) {
       modulePath.set(project.path)
       platformJars.set(components.sdkComponents.bootClasspath)
+      // The newest SDK stubs omit some deprecated APIs still present on devices.
+      // Resolve those references against the last public API 36 stubs as well.
+      platformJars.add(components.sdkComponents.sdkDirectory.map { it.file("platforms/android-36/android.jar") })
       manifest.set(layout.buildDirectory.file("dependency-linkage/consumers.tsv"))
     }
     variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(export).toGet(
