@@ -87,6 +87,30 @@ Review expanded, collapsed and end-of-scroll captures. A value outside the viewp
 can become readable on scroll. A value underneath the action while its label is visible
 is an overlap. Keep the approved images unchanged while reproducing a report.
 
+## Verify one reviewed screenshot
+
+Find the exact case in column two of `config/screenshot-inventory.tsv`. Include the provider
+index and variant suffix. For the handwritten catalog case use `CASE=simple_text_screenshot`.
+
+```bash
+make screenshot-focus MODULE=:feature:savedfilters CASE=SavedFiltersPreview_0
+```
+
+Open the new directory printed by the command. Its `result.json` identifies the single
+JUnit result, `actual.png` is the current rendering and `expected.png` is a copy of the
+reviewed golden. A visual failure exits nonzero and includes Paparazzi's `diff.png`.
+Missing evidence or a setup failure can leave an incomplete directory without a result.
+Use the inventory command to verify the whole owner after editing. A focused pass covers
+one case even if its discovery TSV lists the whole module.
+
+```bash
+make screenshot-verify-fast MODULE=:feature:savedfilters
+```
+
+The local shortcut reruns all screenshot tests in scope while reusing valid build inputs.
+Use `make screenshot-verify` to force a full rebuild as CI does. These verification commands
+leave reviewed goldens unchanged.
+
 ## Maintain and reuse
 
 `make qa-validate` checks anchors, IDs, host bindings and state scope. `make qa-test` verifies
